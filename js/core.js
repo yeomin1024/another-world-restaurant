@@ -1,4 +1,5 @@
-// VERSION: v0.1.1 — 2026-12-18 — feverStep 추가 (피버 게이지 규칙을 테스트 가능한 순수 함수로)
+// VERSION: v0.3.0 — 2026-12-18 — 연구를 '재료 n + 조리법 n'으로 단순화, 단계 해금(maxTier), 장보기 계획(stockPlan), 메뉴별 반응(dishAdvice)
+// v0.1.1: feverStep 추가 (피버 게이지 규칙을 테스트 가능한 순수 함수로)
 // v0.1.0: 난수·로그·가격·족보·정산·연구·시장 순수 로직
 // 화면(DOM)에 손대지 않는 순수 함수만 둔다 → Node로 단위 테스트 가능 (tests/core.test.js).
 // 모든 난수는 게임 상태 g.rng(32비트 정수)에서 뽑는다 → 시드가 같으면 같은 결과가 재현된다.
@@ -98,6 +99,9 @@
   }
   const dishCost = (g, rid, extra) => Math.round(dishIngs(rid, extra).reduce((s, id) => s + unitCost(g, id), 0));
   const suggestPrice = (cost) => Math.max(1, Math.round(cost * B.basicMargin));
+  // v0.3.0 기본가의 기준 재료비 = 오늘 시세 (창고에 공짜로 생긴 재료가 있어도 기본가가 1G로 떨어지지 않게)
+  const marketDishCost = (g, rid, extra) => Math.round(dishIngs(rid, extra).reduce((s, id) => s + marketPrice(g, id, ING[id].rar === 0 ? 2 : 3), 0));
+  const basePrice = (g, rid, extra) => suggestPrice(marketDishCost(g, rid, extra));
   const gradeMult = (grade) => (D.RECIPE_GRADES.find((x) => x.id === grade) || { mult: 1 }).mult;
   function fairPrice(g, rid, extra) {
     const k = (g.known && g.known[rid]) || {};
@@ -336,25 +340,49 @@
 
   // ───────────────────────── 연구 (워들식 피드백) ─────────────────────────
   const sameSet = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
-  function research(g, idsIn) {
+  // v0.3.0 레시피 단계: 재료 수 = 조리법 수 = 단계 (1·2·3)
+  const tierOf = (rid) => REC[rid].ings.length;
+  // 단계별 발견 개수 (처음부터 아는 레시피는 세지 않는다)
+  function tierFound(g, tier) {
+    return Object.keys(g.known || {}).filter((rid) => REC[rid] && !REC[rid].start && tierOf(rid) === tier).length;
+  }
+  // 연구할 수 있는 가장 높은 단계. 2단계 = 1단계 레시피 B.tierUnlock[2]개 발견, 3단계 = 2단계 B.tierUnlock[3]개 발견
+  function maxTier(g) {
+    if (tierFound(g, 1) < B.tierUnlock[2]) return 1;
+    if (tierFound(g, 2) < B.tierUnlock[3]) return 2;
+    return 3;
+  }
+  // 연구(v0.3.0): 재료 n개 + 조리법 n개. 재료 묶음과 조리법 묶음이 둘 다 같아야 발견 (순서 무관)
+  // 반환: { error } | { already } | { found } | { none } | { ids, techs, marks, techMarks, sim, target, sameIngs }
+  function research(g, idsIn, techsIn) {
     const ids = [...new Set(idsIn)].sort();
+    const techs = [...new Set(techsIn || [])].sort();
+    const n = ids.length;
+    if (n < 1 || n > 3) return { error: 'count' };
+    if (techs.length !== n) return { error: 'techCount' };
+    if (n > maxTier(g)) return { error: 'locked' };
     const known = g.known || {};
-    const already = D.RECIPES.find((r) => known[r.id] && sameSet(r.ings, ids));
+    const same = (r) => sameSet(r.ings, ids) && sameSet(r.steps, techs);
+    const already = D.RECIPES.find((r) => known[r.id] && same(r));
     if (already) return { already: already.id };
-    const pool = D.RECIPES.filter((r) => r.hidden && !known[r.id]);
-    const exact = pool.find((r) => sameSet(r.ings, ids));
+    const pool = D.RECIPES.filter((r) => !known[r.id] && r.ings.length === n);
+    const exact = pool.find(same);
     if (exact) return { found: exact.id };
     if (!pool.length) return { none: true };
-    let best = null, bestScore = -1e9, bestOverlap = 0;
+    // 가장 가까운 미발견 레시피를 기준으로 힌트를 만든다 (재료 겹침을 조리법 겹침보다 무겁게)
+    let best = null, bestScore = -1;
     pool.forEach((r) => {
-      const overlap = ids.filter((x) => r.ings.includes(x)).length;
-      const score = overlap * 10 - Math.abs(r.ings.length - ids.length);
-      if (score > bestScore) { best = r; bestScore = score; bestOverlap = overlap; }
+      const io = ids.filter((x) => r.ings.includes(x)).length;
+      const to = techs.filter((x) => r.steps.includes(x)).length;
+      const score = io * 10 + to;
+      if (score > bestScore) { best = r; bestScore = score; }
     });
     const missingCats = best.ings.filter((x) => !ids.includes(x)).map((x) => ING[x].cat);
     const marks = ids.map((id) => (best.ings.includes(id) ? 'hit' : missingCats.includes(ING[id].cat) ? 'near' : 'miss'));
-    const sim = Math.round((100 * bestOverlap) / new Set([...ids, ...best.ings]).size);
-    return { ids, marks, sim, target: best.id };
+    const techMarks = techs.map((t) => (best.steps.includes(t) ? 'hit' : 'miss'));
+    const hits = marks.filter((m) => m === 'hit').length + techMarks.filter((m) => m === 'hit').length;
+    const sim = Math.round((100 * hits) / (2 * n));
+    return { ids, techs, marks, techMarks, sim, target: best.id, sameIngs: sameSet(best.ings, ids) };
   }
   const rollRecipeGrade = (g) => wpick(g, D.RECIPE_GRADES, (x) => x.w).id;
   const masteryStars = (n) => B.masteryThresholds.filter((t) => n >= t).length;
@@ -393,7 +421,12 @@
   function chooseOrder(g, cust, menu) {
     const all = orderOptions(g, cust, menu);
     const opts = all.filter((o) => o.ok);
-    if (!opts.length) return { leave: all.length && all.every((o) => o.reasons.includes('soldout')) ? 'soldout' : 'nothing', all };
+    if (!opts.length) {
+      // v0.3.0: 재료가 떨어져 못 산 요리도 메뉴별 반응에 기록하려고, 손님이 가장 먹고 싶던 품절 요리를 함께 돌려준다
+      const sold = all.filter((o) => o.reasons.length === 1 && o.reasons[0] === 'soldout');
+      const wanted = sold.length ? sold.reduce((a, b) => (b.util > a.util ? b : a)) : null;
+      return { leave: wanted ? 'soldout' : 'nothing', all, wanted };
+    }
     const first = wpick(g, opts, (o) => o.util);
     if (rand(g) < first.p) return { pick: first, all };
     const rest = opts.filter((o) => o !== first);
@@ -402,6 +435,55 @@
       if (rand(g) < second.p) return { pick: second, all, second: true };
     }
     return { leave: 'price', all, wanted: first };
+  }
+
+  // ───────────────────────── v0.3.0 장보기 계획·메뉴별 반응 ─────────────────────────
+  // 장보기 계획: 예상 손님 수를 메뉴 수로 나눠 요리마다 목표 그릇 수를 정하고, 창고에 모자란 재료를 계산한다.
+  // 반환: { perDish, lines: [{ id, need, have, buy }] }  (buy = 모자란 개수)
+  function stockPlan(g, menu, visitors) {
+    if (!menu.length) return { perDish: 0, lines: [] };
+    const perDish = Math.ceil((visitors * B.stockBuffer) / menu.length);
+    const need = {};
+    menu.forEach((m) => dishIngs(m.rid, m.extra).forEach((id) => { need[id] = (need[id] || 0) + perDish; }));
+    const lines = Object.keys(need).map((id) => {
+      const have = invCount(g, id);
+      return { id, need: need[id], have, buy: Math.max(0, need[id] - have) };
+    });
+    return { perDish, lines };
+  }
+  // 메뉴별 반응 판정 + 조언 (밤 결산·다음 날 준비 화면에서 쓴다)
+  // st: { orders, sold, satSum, cookSum, priceLeft, missed, lost, price, fair, soldoutClose }
+  // 반환: { label, tone(best|good|ok|bad|none), sat, tips: [{ text, price? }] }  price = 눌러서 바로 적용할 제안 가격
+  function dishAdvice(st) {
+    const demand = st.orders + st.priceLeft + st.missed;
+    const sat = st.sold ? st.satSum / st.sold : null;
+    let label, tone;
+    if (!demand) { label = '주문 없음'; tone = 'none'; }
+    else if (!st.sold) { label = '못 팔았어요'; tone = 'bad'; }
+    else if (sat >= 4.3) { label = '아주 좋음'; tone = 'best'; }
+    else if (sat >= 3.6) { label = '좋음'; tone = 'good'; }
+    else if (sat >= 2.8) { label = '보통'; tone = 'ok'; }
+    else { label = '별로'; tone = 'bad'; }
+    const tips = [];
+    if (st.missed > 0) tips.push({ text: `재료가 떨어져 ${st.missed}명에게 못 팔았어요. 재료를 더 사 두세요.` });
+    else if (st.soldoutClose) tips.push({ text: '재료가 다 떨어져 일찍 문을 닫았어요. 재료를 더 사 두세요.' });
+    if (st.priceLeft >= 2 && st.priceLeft >= 0.25 * (st.orders + st.priceLeft)) {
+      tips.push({ text: `비싸서 ${st.priceLeft}명이 그냥 갔어요. 가격을 조금 내려 보세요.`, price: Math.max(1, Math.round(st.price * 0.9)) });
+    } else if (st.priceLeft <= Math.floor(0.1 * demand) && st.sold >= 2 && st.price < st.fair * 0.85) {
+      // 싸게 팔아도 만족도는 오르지 않는다(만족도는 값이 지불 의향을 넘을 때만 깎임) → 비싸다는 손님이 거의 없으면 올려도 된다
+      tips.push({ text: st.priceLeft ? '비싸다는 손님이 거의 없었어요. 가격을 올려도 괜찮아요.' : '비싸다는 손님이 없었어요. 가격을 올려도 괜찮아요.', price: Math.max(st.price + 1, Math.round(st.fair * 0.85)) });
+    }
+    if (st.lost >= 2) tips.push({ text: `기다리다 지쳐 ${st.lost}명이 떠났어요. 주문을 더 빨리 처리해 보세요.` });
+    // 만족도가 낮을 때는 원인을 하나 짚어 준다: 조리 실수(평균 조리 배율 < 1) → 비싼 가격 → 기다림
+    if (sat != null && sat < 3) {
+      const cook = st.cookSum != null && st.sold ? st.cookSum / st.sold : 1;
+      if (cook < 1) tips.push({ text: '조리 실수(MISS)가 많아 만족도가 낮았어요. 미니게임에서 PERFECT를 노려 보세요.' });
+      else if (st.price > st.fair) tips.push({ text: '값에 비해 만족도가 낮았어요. 가격을 조금 내려 보세요.', price: Math.max(1, Math.round(st.price * 0.9)) });
+      else tips.push({ text: '오래 기다린 손님이 많아 만족도가 낮았어요. 주문을 더 빨리 처리해 보세요.' });
+    }
+    if (!demand) tips.push({ text: '아무도 주문하지 않았어요. 다른 요리로 바꿔 보세요.' });
+    if (!tips.length) tips.push({ text: '이대로 좋아요.' });
+    return { label, tone, sat, tips };
   }
 
   // ───────────────────────── 이벤트·빚 ─────────────────────────
@@ -431,10 +513,11 @@
     ING, REC, RELIC, MKT, Log, LEVELS, clamp, r2,
     rand, rint, pick, wpick, gauss, hasRelic,
     weekOf, weekday, isLoanDay,
-    marketPrice, dishIngs, unitCost, dishCost, suggestPrice, gradeMult, fairPrice, wtp, buyProb, priceWarnings,
+    marketPrice, dishIngs, unitCost, dishCost, suggestPrice, marketDishCost, basePrice, gradeMult, fairPrice, wtp, buyProb, priceWarnings,
     tasteTotals, detectCombos, matchesTrend, trendMult,
     computeSale, satisfaction, updateRep, visitorCount, arrivalSchedule,
     rollQuality, rollSpecial, genStaples, genSpecial, addInv, invCount, servingsPossible, takeIngredient, unitSat, nightDecay, driftPrices,
     research, rollRecipeGrade, masteryStars, orderOptions, chooseOrder, rollEvent, loanDue, feverStep,
+    tierOf, tierFound, maxTier, stockPlan, dishAdvice,
   };
 });

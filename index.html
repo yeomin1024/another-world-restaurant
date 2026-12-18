@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- VERSION: v0.2.0 — 2026-12-18 — 튜토리얼 대화창(#tut)과 js/tutorial.js 추가 (v0.1.1: HUD 상환액 800G, v0.1.0: 첫 빌드) -->
+<!-- VERSION: v0.3.0 — 2026-12-18 — 상단 표시줄을 금화·평판·빚·설정만 남기고 정리 (v0.2.0: 튜토리얼 대화창, v0.1.1: HUD 상환액, v0.1.0: 첫 빌드) -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -14,15 +14,11 @@
   <header id="hud">
     <div class="sign"><b>이세계 식당</b><span id="h-day">1주차 · 1일째 (월)</span></div>
     <div class="hud-stats">
-      <span class="pill phase" id="h-phase">준비 시간</span>
-      <span class="pill clock" id="h-clock">08:30</span>
+      <span class="pill clock" id="h-clock" hidden>11:00</span>
       <span class="pill gold" title="소지금"><span id="hud-ic-gold"></span><b id="h-gold">500</b>G</span>
       <span class="pill" title="평판 (0~5)"><span id="hud-ic-rep"></span><b id="h-rep">2.5</b></span>
-      <span class="pill" title="수정구 팔로워"><span id="hud-ic-fol"></span><b id="h-fol">0</b></span>
-      <span class="pill loan" title="이번 주 빚 상환"><span id="hud-ic-loan"></span><span id="h-loan">D-6 · 800G</span></span>
-      <button class="btn sm" id="b-sound" type="button" data-act="toggleSound" aria-pressed="true">소리 켬</button>
-      <button class="btn sm" id="b-log" type="button" data-act="toggleLog">기록</button>
-      <button class="btn sm ghost" type="button" data-act="title">타이틀</button>
+      <span class="pill loan" title="이번 주 빚 상환"><span id="hud-ic-loan"></span><span id="h-loan">D-6</span></span>
+      <button class="btn sm ghost" id="b-set" type="button" data-act="settings" aria-label="설정 (소리·기록·타이틀)">설정</button>
     </div>
   </header>
   <main id="main">

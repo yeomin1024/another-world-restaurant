@@ -1,4 +1,5 @@
-/* VERSION: v0.2.0 — 2026-12-18 — 튜토리얼 대화창·강조 테두리, 새 게임 창 체크 상자
+/* VERSION: v0.3.0 — 2026-12-18 — 시장 '필요한 재료' 상자, 접히는 칸, 어제 반응 띠·메뉴별 반응, 연구(재료+조리법) 칸, 가게 닫기·남은 그릇
+   v0.2.0: 튜토리얼 대화창·강조 테두리, 새 게임 창 체크 상자
    v0.1.1: 토스트 위치(넓은 화면은 시스템 창으로 대체), 좁은 화면 HUD·탭 정리, 결산 통계 3열
    v0.1.0: 나무 판자·양피지 픽셀 UI (밝은/어두운 테마 모두 같은 게임 팔레트) */
 :root {
@@ -187,7 +188,8 @@ kbd { font: inherit; font-size: 13px; padding: 0 5px; border: 2px solid var(--wo
 
 /* 메뉴판 */
 .card.menu { margin-bottom: 10px; display: grid; gap: 8px; }
-.menu-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.menu-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; }
+.menu-top .serv { font-size: 14px; padding: 2px 8px; background: #fff; border: 2px solid #d8b07a; white-space: nowrap; }
 .menu-title b { font-size: 17px; }
 .menu-title small { display: block; }
 .grade { display: inline-block; padding: 0 6px; font-size: 13px; font-weight: 700; border: 2px solid var(--wood-dd); background: #e0d0b0; }
@@ -221,7 +223,7 @@ input[type=number] { width: 92px; }
 .rumor { font-size: 14px; color: #2a5a8a; }
 
 /* 연구 */
-.lab { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.lab { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(72px, 104px); gap: 8px; }
 .lab-slot, .slot-empty { min-height: 96px; display: grid; place-items: center; text-align: center; font-size: 13px; }
 .slot-empty { border: 3px dashed var(--wood-l); color: var(--ink2); background: rgba(255,255,255,.3); }
 .lab-slot small { font-size: 13px; }
@@ -433,7 +435,6 @@ input[type=number] { width: 92px; }
   .card.item { grid-template-columns: auto minmax(0, 1fr); }
   .item-buy { grid-column: 1 / -1; flex-direction: row; }
   .item-buy .btn { flex: 1; }
-  .lab { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .net strong { font-size: 36px; }
   .sign b { font-size: 19px; }
   /* v0.1.1: 좁은 화면 HUD를 두 줄 안쪽으로 줄이고 탭이 잘리지 않게 줄바꿈 */
@@ -480,4 +481,59 @@ input[type=number] { width: 92px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .breakdown li { opacity: 1; }
+}
+
+/* ── v0.3.0 ── */
+.pill[hidden] { display: none; }
+/* 접히는 칸 (다른 재료·특별 매대·창고·더 보기) */
+.fold { margin: 10px 0; border: 2px solid var(--wood); background: rgba(255,255,255,.25); }
+.fold > summary { cursor: pointer; padding: 8px 10px; font-weight: 700; list-style: none; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-height: 44px; align-items: center; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: '▶'; font-size: 12px; color: var(--wood); }
+.fold[open] > summary::before { content: '▼'; }
+.fold > :not(summary) { margin-left: 10px; margin-right: 10px; }
+.fold[open] { padding-bottom: 10px; }
+.card.menu .fold { margin: 0; }
+.card.menu .fold > summary { font-weight: 400; font-size: 14px; min-height: 40px; padding: 4px 8px; }
+/* 시장: 오늘 메뉴에 필요한 재료 */
+.need-box { padding: 10px 12px 12px; background: #fff8de; border: 3px solid var(--wood-d); box-shadow: inset 0 0 0 2px #f8dca0; }
+.need-box h3 { margin-top: 0; }
+.buy-need { margin-top: 10px; width: 100%; font-size: 17px; min-height: 50px; }
+/* 어제 손님 반응 띠 (준비 화면 맨 위) */
+.reactions-y { margin-top: 8px; background: #fffdf2; border: 2px solid #b8862a; }
+.reactions-y > summary { cursor: pointer; padding: 6px 10px; font-weight: 700; font-size: 15px; min-height: 40px; display: flex; align-items: center; }
+.reactions-y ul { list-style: none; margin: 0; padding: 0 10px 8px; display: grid; gap: 6px; }
+.reactions-y li { display: grid; grid-template-columns: auto auto auto auto minmax(0, 1fr); gap: 4px 8px; align-items: center; font-size: 14px; }
+.reactions-y .adv { color: var(--ink2); }
+.verdict { display: inline-block; font-size: 13px; font-weight: 700; padding: 1px 7px; border: 2px solid var(--wood-dd); white-space: nowrap; }
+.v-best { background: #8fd05a; } .v-good { background: #c8f0a0; } .v-ok { background: #f3e2a8; } .v-bad { background: #f8b8a8; } .v-none { background: #d8d0c4; }
+.yday { display: grid; gap: 2px; padding: 6px 8px; background: #fffdf2; border: 2px dashed #d8b07a; }
+.yday small { font-size: 13px; }
+.yday .adv { margin: 0; font-size: 14px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* 연구: 단계 → 재료 n + 조리법 n */
+.tier-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.tier-row .btn[aria-disabled=true] { opacity: .55; }
+.lab-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.lab-plus { font-size: 24px; font-weight: 700; color: var(--wood-d); }
+.lab-slot.tech { min-height: 96px; background: var(--card); border: 3px solid var(--wood); }
+.lab-slot.tech.m-hit { background: #9ad870; border-color: #3c7a22; }
+.lab-slot.tech.m-miss { background: #c8bcae; border-color: #7a6e60; }
+.techs { display: flex; flex-wrap: wrap; gap: 6px; }
+.clues { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.clues li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; font-size: 14px; padding: 6px 8px; background: var(--card); border: 2px solid #d8b07a; color: #2a4a6a; }
+/* 장사: 가게 닫기 · 남은 그릇 */
+.svc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+.stock { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; background: #fff; border: 2px solid #d8b07a; }
+.stock.low { background: #fff2b0; border-color: #c9902a; }
+.stock.out { background: #f8b8a8; border-color: var(--red); font-weight: 700; }
+/* 밤: 메뉴별 반응 */
+.r-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.r-list li { padding: 6px 8px; background: #fffdf2; border: 2px solid #d8b07a; display: grid; gap: 2px; }
+.r-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.r-nums { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 14px; }
+.r-list .adv { margin: 0; font-size: 14px; color: var(--ink2); }
+.reactions .reviews { margin-top: 8px; font-size: 14px; }
+@media (max-width: 600px) {
+  .reactions-y li { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .reactions-y .adv { grid-column: 1 / -1; }
 }

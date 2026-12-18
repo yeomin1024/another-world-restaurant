@@ -1,4 +1,5 @@
-// VERSION: v0.2.0 — 2026-12-18 — 첫 플레이 안내 튜토리얼 (단계별 강조·대화창·건너뛰기·장사 중 일시정지)
+// VERSION: v0.3.0 — 2026-12-18 — 새 흐름에 맞춰 문구·강조 대상 수정 (필요한 만큼 사기, 재료+조리법 연구, 가게 닫기, 메뉴별 반응)
+// v0.2.0: 첫 플레이 안내 튜토리얼 (단계별 강조·대화창·건너뛰기·장사 중 일시정지)
 // 연구/학습용 프로토타입의 일부. 게임 상태는 건드리지 않고, main.js가 넘겨준 api로 읽기·탭 전환만 한다.
 // 진행 위치는 G.tut = { i, mark } 로 게임 상태 안에 저장된다 → 저장·이어하기·핫리로드에도 이어진다.
 (function () {
@@ -15,21 +16,21 @@
   const q = (s) => document.querySelector(s);
   const STEPS = [
     { id: 'intro', phase: 'prep', next: true,
-      text: () => '어서 와요, 새 주인님! 저는 이 식당을 지키는 수호묘 치즈예요. 하루는 아침 준비 → 장사 → 밤 정산 순서로 흘러가요. 차근차근 알려 드릴게요.' },
+      text: () => '어서 와요, 새 주인님! 저는 이 식당을 지키는 수호묘 치즈예요. 처음엔 메뉴 하나(구운 땅굴감자)로 시작해요. 하루는 아침 준비 → 장사 → 밤 정산 순서로 흘러가요.' },
     { id: 'hud', phase: 'prep', next: true, target: () => q('#hud .hud-stats'),
-      text: (api) => `위쪽 표시줄이에요. 금화, 평판(별), 수정구 팔로워, 그리고 이번 주에 갚을 빚이 보여요. 7일째 밤까지 ${api.loanText()}를 모아야 해요!` },
-    { id: 'buy', phase: 'prep', target: () => { const b = q('[data-act=buyStaple][data-n="5"]'); return b && b.closest('.card'); },
+      text: (api) => `위쪽 표시줄이에요. 금화, 평판(별), 이번 주에 갚을 빚이 보여요. 7일째 밤까지 ${api.loanText()}를 모아야 해요! 소리·기록은 [설정]에 있어요.` },
+    { id: 'buy', phase: 'prep', target: () => q('.need-box'),
       enter: (api, mark, G) => { api.setTab('market'); mark.spent = G.ds.spent; },
       until: (G, mark) => G.ds.spent > (mark.spent || 0),
-      text: () => '먼저 장보기! 개업 선물 재료만으로는 손님을 다 받기 어려워요. 아무 재료나 [+5]를 눌러 사 보세요. 재료 그림을 누르면 맛과 궁합도 볼 수 있어요.' },
+      text: () => '먼저 장보기! 여기엔 오늘 메뉴에 필요한 재료만 나와요. 개업 선물 감자로는 손님을 다 받기 어려우니 [필요한 만큼 사기]를 눌러 보세요.' },
     { id: 'menuTab', phase: 'prep', target: () => q('[data-act=tab][data-id=menu]'),
       until: (G, mark, api) => api.tab() === 'menu',
       text: () => '잘했어요! 이번엔 [메뉴판] 탭을 눌러 보세요.' },
     { id: 'menu', phase: 'prep', next: true, target: () => { const r = q('.tab-body [data-act=menuPrice]'); return r && r.closest('.card'); },
       enter: (api) => api.setTab('menu'),
-      text: () => '오늘 팔 요리와 가격이에요. 처음 가격은 재료비 + 30%예요. 너무 비싸면 손님이 그냥 돌아가고, 너무 싸면 남는 게 없어요. 막대를 움직여 조절할 수 있어요.' },
+      text: () => '오늘 팔 요리와 가격이에요. 처음 가격(기본가)은 재료비 + 30%라 아주 싸요. 내일부터는 어제 손님 반응과 조언이 여기에 나오니, 보고 가격을 올리거나 내리면 돼요.' },
     { id: 'research', phase: 'prep', next: true, target: () => q('[data-act=tab][data-id=research]'),
-      text: () => '[연구] 탭에서는 재료를 조합해 숨은 레시피를 찾아요. 틀려도 어떤 재료가 맞았는지 힌트가 나와요. [홍보]·[상점]은 돈이 모이면 둘러봐요. 오늘은 일단 장사부터!' },
+      text: () => '[연구] 탭에서는 재료 1개 + 조리법 1개를 골라 새 레시피를 찾아요. 단서가 늘 보이고, 재료는 1개만 써요. 1단계를 2개 찾으면 2단계(재료 2 + 조리법 2)가 열려요. 오늘은 일단 장사부터!' },
     { id: 'start', phase: 'prep', target: () => q('[data-act=startService]'),
       until: (G) => G.phase === 'service',
       text: () => '준비 끝! [장사 시작]을 눌러 가게 문을 열어요.' },
@@ -45,15 +46,15 @@
     { id: 'sale', phase: 'service', next: true, pause: true, target: () => q('#svc-top .combo'),
       text: () => '첫 판매예요! 조리 등급·재료 궁합·트렌드가 차례로 곱해져서 값이 올라가요. PERFECT를 모아 피버 게이지를 채우면 잠깐 동안 판매가 ×2!' },
     { id: 'solo', phase: 'service', next: true, pause: true,
-      text: () => '이제 혼자 해 봐요. 주문이 몰리면 인내심이 적은 손님부터! 영업이 끝나면 다시 올게요.' },
+      text: () => '이제 혼자 해 봐요. 위쪽 숫자는 남은 재료로 만들 수 있는 그릇 수예요. 재료가 다 떨어지면 가게가 자동으로 닫히고, [가게 닫기]로 일찍 마칠 수도 있어요.' },
     { id: 'waitNight', phase: 'service', wait: true, until: (G) => G.phase === 'night' },
-    { id: 'night', phase: 'night', next: true, target: () => q('#panel .ledger') || q('#panel'),
-      text: () => '하루 결산이에요. 매출과 지출, 평판 변화, 오늘의 한 접시, 손님 리뷰, 내일 소식을 확인해요.' },
+    { id: 'night', phase: 'night', next: true, target: () => q('#panel .reactions') || q('#panel'),
+      text: () => '하루 결산이에요. 여기 [메뉴별 손님 반응]이 제일 중요해요! 요리마다 얼마나 팔렸고 만족했는지, 내일 뭘 고치면 좋을지 알려 줘요. 내일 아침에도 다시 보여 드려요.' },
     { id: 'sleep', phase: 'night', target: () => q('[data-act=sleep]'),
       until: (G) => G.phase === 'prep' && G.day >= 2,
       text: () => '[잠자리에 들기]를 누르면 자동 저장되고 다음 날 아침이 와요.' },
     { id: 'end', phase: 'prep', next: true,
-      text: (api) => `튜토리얼 끝! 7일째 밤 빚 상환(${api.loanText()})을 잊지 말고, 연구로 비싼 요리를 찾아 보세요. 다시 보고 싶으면 새 게임을 시작할 때 [튜토리얼 보기]를 켜면 돼요. 화이팅이에요, 주인님!` },
+      text: (api) => `튜토리얼 끝! 맨 위 [어제 손님 반응]을 보고 가격을 고쳐 보세요. 7일째 밤 빚 상환(${api.loanText()})을 잊지 말고, 연구로 메뉴를 늘려 가요. 상점·홍보 탭도 오늘부터 열렸어요. 화이팅이에요, 주인님!` },
   ];
 
   function create(api) {
