@@ -1,4 +1,4 @@
-// VERSION: v0.5.0 — 2026-12-18 — 유행 여러 개·기간제(재료 또는 맛), 재료 특성 칩·유행 강조, 숙련 강화 탭, 레시피 등급 배지, 등급 10단계
+// VERSION: v0.5.1 — 강화 밸런스 반영 (v0.5.0 — 2026-12-18 — 유행 여러 개·기간제(재료 또는 맛), 재료 특성 칩·유행 강조, 숙련 강화 탭, 레시피 등급 배지, 등급 10단계
 // v0.4.0: 조리법·단계 삭제, 연구(구성 재료+맛내는 재료, 개수 제한 없음, '이상한 ○○' 변형 레시피), 손님이 흘리는 부분 단서,
 //   재료+맛 유행, 돌발 손님(진상·미식가·먹튀), 한가한 시간 건너뛰기·손님이 다 가면 마감
 // v0.3.0: 메뉴 1개로 시작해 단계별로 레시피를 늘리는 흐름, 연구 '재료+조리법', 시장 '필요한 만큼 사기',
@@ -12,7 +12,7 @@
   const D = window.AWR_DATA, C = window.AWR_CORE, S = window.AWR_SPR, SC = window.AWR_SCENE, MG = window.AWR_MG, AU = window.AWR_AUDIO;
   const { Log, ING, REC } = C;
   const B = D.BAL;
-  const VERSION = 'v0.5.0';
+  const VERSION = 'v0.5.1';
   const SAVE_KEY = 'awr.save.v3';   // v0.5.0: 유행·숙련 구조가 바뀌어 이전 저장은 읽지 않는다
   const PREF_KEY = 'awr.prefs.v1';
   const $ = (s) => document.querySelector(s);

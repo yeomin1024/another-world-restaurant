@@ -1,4 +1,4 @@
-// VERSION: v0.5.0 — 2026-12-18 — 유행 여러 개·교체, 등급 10단계, 숙련 강화 테스트 추가
+// VERSION: v0.5.1 — 2026-12-18 — 강화 밸런스 테스트(기대 비용 곡선) 추가 (v0.5.0: 유행 여러 개·교체, 등급 10단계, 숙련 강화 테스트 추가
 // v0.4.0: 구성 재료+맛내는 재료 연구·변형 레시피·단서·재료+맛 유행·돌발 손님·한가한 시간 테스트. 실행: node --test tests/core.test.js
 // v0.3.0: 단계형 레시피·장보기 계획·메뉴별 반응 테스트
 // v0.2.0: 튜토리얼 단계 정의 점검 추가
@@ -262,8 +262,8 @@ test('v0.5.0 숙련 강화: 비용·확률·성공/실패·연속 실패 보정�
   // 연속 실패 보정과 재료량 증가
   g.known.bakedpotato.mastery = 4; g.known.bakedpotato.pity = 3;
   info = C.enhanceInfo(g, 'bakedpotato');
-  assert.equal(info.base, 0.55);
-  assert.ok(Math.abs(info.chance - 0.7) < 1e-9);
+  assert.equal(info.base, 0.6);
+  assert.ok(Math.abs(info.chance - 0.75) < 1e-9);
   assert.equal(info.items[0].need, 2);
   g.known.bakedpotato.mastery = 8;
   assert.equal(C.enhanceInfo(g, 'bakedpotato').items[0].need, 3);
@@ -446,4 +446,22 @@ test('v0.2.0 튜토리얼 단계: id 중복 없음 · 넘어가는 방법이 하
   // 순서: 준비 → 장사 → 정산 → 다음 날 준비
   const order = STEPS.map((s) => s.phase).filter((p, i, a) => p !== a[i - 1]);
   assert.deepEqual(order, ['prep', 'service', 'night', 'prep']);
+});
+
+test('v0.5.1 강화 밸런스: 기대 비용·회수 기간이 단조 증가하고 상한 안에 든다', () => {
+  const B = D.BAL, att = (lv) => { let e = 0, alive = 1; for (let p = 0; p < 300; p++) { e += alive; alive *= 1 - Math.min(0.95, Math.max(0.02, B.enhanceChance[lv] + B.enhancePity * p)); } return e; };
+  let cum = 0, prev = 0;
+  for (let lv = 0; lv < B.masteryMax; lv++) {
+    const f = B.enhanceGold.base + B.enhanceGold.step * lv;
+    cum += f * att(lv);
+    const payback = f * att(lv) / B.masteryPrice;      // 레벨 +1(적정가 +3%)의 골드 회수에 필요한 판매 수
+    assert.ok(payback > prev, `Lv${lv} 회수 판매 수가 직전 레벨보다 커야 한다`);
+    assert.ok(payback >= 10 && payback <= 200, `Lv${lv} 회수 판매 수 ${payback.toFixed(0)}`);
+    prev = payback;
+  }
+  assert.ok(cum >= 15 && cum <= 22, `최대 레벨까지 기대 골드 = 평균가의 ${cum.toFixed(1)}배`);
+  // 실제 함수가 상수를 따른다 (평균가 90 레시피, Lv5 → 90 × 0.9 = 81G)
+  const g = newState(3); g.known.bakedpotato = { grade: 'B', mastery: 5 };
+  const avg = C.recOf(g, 'bakedpotato').avg;
+  assert.equal(C.enhanceInfo(g, 'bakedpotato').gold, Math.max(B.enhanceGold.min, Math.round(avg * 0.9)));
 });

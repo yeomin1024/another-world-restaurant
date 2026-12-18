@@ -1,4 +1,4 @@
-// VERSION: v0.5.0 — 2026-12-18 — 유행 여러 개(재료 또는 맛 한 가지, 기간제 교체: initTrends/rollTrends/activeTrends/ingTrendHits), 숙련 강화(enhanceInfo/enhance), 레시피 등급(recTier), 희귀도 10단계 대응
+// VERSION: v0.5.1 — 2026-12-18 — enhanceInfo 골드 공식을 BAL.enhanceGold 로 분리·완화 (v0.5.0: 유행 여러 개(재료 또는 맛 한 가지, 기간제 교체: initTrends/rollTrends/activeTrends/ingTrendHits), 숙련 강화(enhanceInfo/enhance), 레시피 등급(recTier), 희귀도 10단계 대응
 // v0.4.0: 조리법·단계 삭제. 연구=구성 재료+맛내는 재료(개수 제한 없음), 변형 레시피(이상한 ○○), 단서 굴리기(rollClue), 재료+맛 유행, 돌발 손님 정산
 // v0.3.0: 연구를 '재료 n + 조리법 n'으로 단순화, 단계 해금(maxTier), 장보기 계획(stockPlan), 메뉴별 반응(dishAdvice)
 // v0.1.1: feverStep 추가 (피버 게이지 규칙을 테스트 가능한 순수 함수로)
@@ -493,7 +493,7 @@
     const mult = 1 + Math.floor(lv / 4), need = {};
     dishIngs(g, rid).forEach((id) => { need[id] = (need[id] || 0) + mult; });
     const items = Object.entries(need).map(([id, n]) => ({ id, need: n, have: invCount(g, id) }));
-    const gold = Math.max(20, Math.round(recOf(g, rid).avg * (0.6 + 0.4 * lv)));
+    const gold = Math.max(B.enhanceGold.min, Math.round(recOf(g, rid).avg * (B.enhanceGold.base + B.enhanceGold.step * lv)));
     const pity = k.pity || 0;
     const chance = clamp(B.enhanceChance[lv] + B.enhancePity * pity, 0.02, 0.95);
     return { lv, max: false, gold, items, base: B.enhanceChance[lv], pity, chance, enough: g.gold >= gold && items.every((i) => i.have >= i.need) };
