@@ -537,3 +537,11 @@ input[type=number] { width: 92px; }
   .reactions-y li { grid-template-columns: auto minmax(0, 1fr) auto auto; }
   .reactions-y .adv { grid-column: 1 / -1; }
 }
+
+/* v0.4.0 단서(일부 재료만 공개) */
+.clues .clue-cells { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.clue-hit { display: inline-flex; align-items: center; gap: 2px; }
+.clue-hit small { font-size: 11px; }
+.clue-q { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 4px;
+  border: 2px dashed #b9a98c; border-radius: 6px; color: #8a7a5a; font-weight: 700; font-size: 12px; }
+.lab { flex-wrap: wrap; }

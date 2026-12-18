@@ -1,4 +1,5 @@
-// VERSION: v0.1.0 — 2026-12-18 — 웹 테스트 버전 첫 빌드: 캔버스 식당 장면 (시간대별 하늘·조명, 손님, 말풍선, 떠오르는 숫자)
+// VERSION: v0.4.0 — 2026-12-18 — 먹튀 손님 도망(flee) 표시·클릭 선택, 조리 중 화덕은 항상 불 켜짐
+// v0.1.0: 웹 테스트 버전 첫 빌드: 캔버스 식당 장면 (시간대별 하늘·조명, 손님, 말풍선, 떠오르는 숫자)
 // 논리 해상도 256×144 를 CSS로 키워서(image-rendering: pixelated) 픽셀 느낌을 낸다.
 // SC.render(view): main.js가 넘겨주는 view만 읽는다 (게임 상태를 직접 바꾸지 않음).
 (function () {
@@ -190,7 +191,7 @@
   function drawCustomer(c, cu, now) {
     const S = window.AWR_SPR;
     const spr = S.person(cu.look);
-    const walking = cu.state === 'enter' || cu.state === 'leave';
+    const walking = cu.state === 'enter' || cu.state === 'leave' || cu.state === 'flee';
     const bob = walking ? Math.floor(now / 120) % 2 : (cu.state === 'eat' ? Math.floor(now / 250) % 2 : 0);
     const scale = cu.look.type === 'troll' ? 1.4 : 1;
     const w = spr.width * scale, h = spr.height * scale;
@@ -221,6 +222,10 @@
       if (cu.mood === 'love') c.drawImage(S.icon('heart'), bx + 3, hy);
       else if (cu.mood === 'bad') text(c, '…', cu.x, by + 4, '#c9b08a');
       else c.drawImage(S.icon('star'), bx + 3, hy);
+    } else if (cu.state === 'flee') {
+      // v0.4.0 먹튀: 도망치는 손님을 눌러 잡는다
+      bubble(c, bx - 4, by + 2, 24, 12);
+      text(c, '먹튀!', cu.x, by + 5, Math.floor(now / 120) % 2 ? '#ff6a5a' : '#fff2a0');
     } else if (cu.state === 'leave' && cu.mood === 'angry') {
       bubble(c, bx + 3, by + 4, 10, 10);
       text(c, '!!', cu.x, by + 5, '#e04a3a');
@@ -245,7 +250,7 @@
     c.drawImage(SC.back, 0, 0);
     const lit = view.hour >= 17.5 || view.hour < 7;
     drawLantern(c, 150, 2, lit); drawLantern(c, 66, 22, lit);
-    drawFire(c, now, !!view.cooking && ['grill', 'boil', 'fry'].includes(view.techId));
+    drawFire(c, now, !!view.cooking);
     // 영업 표지판
     rect(c, 232, 47, 18, 8, '#5c3a1e'); rect(c, 233, 48, 16, 6, view.open ? '#6cc24a' : '#c0603a');
     // 셰프 (앞 조리대 뒤)
@@ -294,7 +299,7 @@
   SC.pick = (clientX, clientY, customers) => {
     const r = SC.cv.getBoundingClientRect();
     const x = ((clientX - r.left) / r.width) * W, y = ((clientY - r.top) / r.height) * H;
-    const hit = customers.filter((cu) => cu._box && cu.state === 'wait').find((cu) => {
+    const hit = customers.filter((cu) => cu._box && (cu.state === 'wait' || cu.state === 'flee')).find((cu) => {
       const [bx, by, bw, bh] = cu._box;
       return x >= bx - 4 && x <= bx + bw + 4 && y >= by - 20 && y <= by + bh;
     });

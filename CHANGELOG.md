@@ -3,6 +3,25 @@
 형식: 버전 — 날짜 — 무엇을, 왜, 어느 파일·함수에서 바꿨는지.
 **[난이도]** 표시는 상환액·피버 배율처럼 게임 난이도(위험 파라미터)에 직접 영향을 주는 변경입니다.
 
+## v0.4.0 — 2026-12-18
+
+플레이 피드백 9가지를 반영했습니다. 저장 키를 `awr.save.v2`로 올려 **이전 버전 저장은 읽지 않습니다**(레시피 구조가 바뀜). 상환액·피버 등 기존 난이도 수치는 건드리지 않았고, 돌발 손님 확률 등 새 난이도 요소만 추가했습니다 **[난이도]**.
+
+| 피드백 | 바꾼 것 (파일·함수) |
+|---|---|
+| 손님 없는 시간이 길다 / 남는 시간은 마감 | `main.js tick`: 손님·주문·조리가 없고 다음 손님이 `BAL.idleGap`(5초)보다 멀면 `core.idleSkip` 만큼 시계를 감음. 올 손님이 더 없고 모두 끝나면 `closeShop('done')`. 로그 `[SERVICE] 한가한 시간 건너뜀` |
+| 매운맛 열풍 → 구성 재료 + 맛 두 가지 | `data.js TRENDS` 6종 재구성(예: 매운 고기 열풍), `core.trendCheck/matchesTrend/trendHeat`. 화면 알림에 조건 표시 |
+| 조리법 삭제 | `data.js`의 `TECH`·레시피 `steps` 삭제. 조리는 `COOK` 미니게임 4종, `core.cookRounds`로 재료 수(1~3개 1판, 4~6개 2판, 7개+ 3판). 유물·장마 이벤트 문구 조정 |
+| 구성 재료 + 맛내는 재료(선택), 개수 제한 없음 | 재료에 `role:'season'` 추가, 맛내는 재료 3종 신설(설탕·겨자·식초), 레시피 41개 재구성. `core.research`, `main.js tabResearch/A.selAdd/A.doResearch` |
+| 구성 재료에 맛이 없는 것도 | 땅굴감자·들판밀 가루·슬라임 젤리의 맛 제거 |
+| 조합 단계 삭제 | `maxTier/tierFound/tierOf`, `BAL.tierUnlock`, 단계 버튼 삭제 |
+| 단서는 손님이 확률로, 일부 재료만 | `core.rollClue`(재료 일부만·반복하면 하나씩·마지막 1개는 숨김, 1개짜리는 종류만), `main.js maybeClue`(`BAL.clueChance` 20%), 개업 선물 단서 1개 |
+| 다른 재료가 있어도 레시피 추가(이상한 + 원래 이름) | `core.research`의 변형 판정, `variantName`, `main.js discoverVariant`, 상태 `G.custom` |
+| 다른 재료가 많을수록 반응 나쁨 | `fairPrice`(-10%/개), `satisfaction`(-0.5/개), 메뉴 조언 `dishAdvice`, 미식가 추가 페널티. 메뉴 카드에 `*` 표시 |
+| 난이도별 돌발 손님(진상·미식가 등) | `data.js SURPRISES`, `BAL.surpriseChance`(주차별 4~20%), `core.surpriseRoll`·`computeSale`, `main.js spawn/startFlee/catchThief/thiefEscaped`, `scene.js` 먹튀 표시·클릭 |
+
+검증: `node --test tests/core.test.js` 28개 통과(신규 11개: 레시피 데이터, 연구, 변형, 피드백, 단서, 유행, 조리 판 수, 돌발 손님 확률·정산, 한가한 시간). 브라우저 시뮬레이션(자동 조리 ×8배속): 1일째 18명 전원 응대 후 `closed=done`, 건너뛴 한가한 시간 27.6초(전체 150초 중), 단서 3번 청취. 돌발 손님을 강제로 섞은 하루(14명 응대)도 오류 없이 끝났고 먹튀 손해 42G가 정산에 기록됨. 외부 CDN 로드 실패 1건은 이번 변경과 무관.
+
 ## v0.3.0 — 2026-12-18
 
 플레이 피드백 7가지를 반영했습니다. 최종 규칙 전체는 [`docs/RULES.md`](docs/RULES.md)에 정리했습니다.

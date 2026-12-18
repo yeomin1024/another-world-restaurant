@@ -1,4 +1,5 @@
-// VERSION: v0.3.0 — 2026-12-18 — 레시피를 1·2·3단계(재료 1·2·3개 + 조리법 같은 수)로 재구성, 단계 해금·장보기 여유분 추가
+// VERSION: v0.4.0 — 2026-12-18 — 조리법·단계 삭제, 재료를 '구성 재료/맛내는 재료'로 나눔, 레시피 재구성(개수 제한 없음), 유행=재료+맛, 돌발 손님 데이터
+// v0.3.0: 레시피를 1·2·3단계(재료 1·2·3개 + 조리법 같은 수)로 재구성, 단계 해금·장보기 여유분 추가
 // v0.1.1: [난이도] 상환 일정 상향, 피버 15초로 단축 (자세한 근거는 CHANGELOG.md)
 // v0.1.0: 게임 데이터(재료·레시피·족보·손님·유물·이벤트) 정의
 // 이 파일은 데이터만 담는다. 계산 로직은 core.js, 화면은 main.js.
@@ -28,31 +29,38 @@
   const QUALITY_SAT = [0, 0.85, 1.0, 1.1, 1.25, 1.5];
   const QUALITY_WEIGHTS = [0, 10, 30, 35, 18, 7];
 
-  // 재료. spr = 스프라이트 템플릿 이름, pal = 팔레트, shelf = 신선도(일), t = 맛 수치
+  // 재료. role: 생략하면 '구성 재료'(main), 'season'이면 '맛내는 재료'. 구성 재료는 맛(t)이 없는 것도 있다.
+  //   spr = 스프라이트 템플릿 이름, pal = 팔레트, shelf = 신선도(일), t = 맛 수치
   const INGREDIENTS = [
     // 일반 (기본 식자재 코너에 항상 진열)
     { id: 'carrot', name: '만드라고라 당근', real: '당근', cat: 'veg', rar: 0, price: 8, el: 'earth', shelf: 4, t: { sweet: 1 }, spr: 'root',
       pal: { a: '#e8742a', b: '#b04e17', c: '#ffab5e', d: '#5cb83f', e: '#2f7a25', f: '#9be06a', k: '#3a2416' }, desc: '뽑을 때 비명을 지른다. 썰 때는 귀를 막을 것.' },
-    { id: 'potato', name: '땅굴감자', real: '감자', cat: 'veg', rar: 0, price: 6, el: 'earth', shelf: 5, t: { umami: 1 }, spr: 'potato',
+    { id: 'potato', name: '땅굴감자', real: '감자', cat: 'veg', rar: 0, price: 6, el: 'earth', shelf: 5, t: {}, spr: 'potato',
       pal: { a: '#c9a26b', b: '#94703f', c: '#e6c993' }, desc: '밤마다 창고를 굴러다닌다.' },
     { id: 'onion', name: '눈물양파', real: '양파', cat: 'veg', rar: 0, price: 6, el: 'water', shelf: 5, t: { sweet: 1, sour: 1 }, spr: 'onion',
       pal: { a: '#d9a3c9', b: '#a86a96', c: '#f3d2ea', d: '#6cbf4a', e: '#8a6a4a' }, desc: '썰면 마력 섞인 눈물이 흐른다.' },
-    { id: 'flour', name: '들판밀 가루', real: '밀가루', cat: 'grain', rar: 0, price: 5, el: 'earth', shelf: 10, t: { sweet: 1 }, spr: 'sack',
+    { id: 'flour', name: '들판밀 가루', real: '밀가루', cat: 'grain', rar: 0, price: 5, el: 'earth', shelf: 10, t: {}, spr: 'sack',
       pal: { a: '#e8d3a8', b: '#b89b68', c: '#f7ead0', d: '#d9b35a', w: '#ffffff' }, desc: '어디서나 구할 수 있는 기본 곡물.' },
     { id: 'boar', name: '돌진멧돼지 고기', real: '돼지고기', cat: 'meat', rar: 0, price: 14, el: 'fire', shelf: 2, t: { umami: 2, salty: 1 }, spr: 'steak',
       pal: { a: '#d0605a', b: '#963a36', c: '#ee8f86', w: '#f7e6dc' }, desc: '한 번 달리면 멈추지 않는 멧돼지의 살코기.' },
-    { id: 'slime', name: '슬라임 젤리', real: '젤라틴', cat: 'special', rar: 0, price: 7, el: 'water', shelf: 6, t: { sweet: 1 }, spr: 'slime',
+    { id: 'slime', name: '슬라임 젤리', real: '젤라틴', cat: 'special', rar: 0, price: 7, el: 'water', shelf: 6, t: {}, spr: 'slime',
       pal: { a: '#5fc6d9', b: '#2f8aa8', c: '#a9eef7', w: '#ffffff', k: '#1d3b4a' }, desc: '말랑말랑. 가끔 아직 살아 있다.' },
-    { id: 'salt', name: '마나 소금', real: '소금', cat: 'spice', rar: 0, price: 4, el: 'light', shelf: 99, t: { salty: 2 }, spr: 'crystal',
+    { id: 'salt', role: 'season', name: '마나 소금', real: '소금', cat: 'spice', rar: 0, price: 4, el: 'light', shelf: 99, t: { salty: 2 }, spr: 'crystal',
       pal: { a: '#bcd8f5', b: '#7fa6d6', c: '#ffffff' }, desc: '마력이 결정이 된 소금. 상하지 않는다.' },
-    { id: 'herb', name: '바람허브', real: '허브', cat: 'veg', rar: 0, price: 5, el: 'wind', shelf: 3, t: { bitter: 1 }, spr: 'leaf',
+    { id: 'herb', role: 'season', name: '바람허브', real: '허브', cat: 'spice', rar: 0, price: 5, el: 'wind', shelf: 3, t: { bitter: 1 }, spr: 'leaf',
       pal: { d: '#6cc24a', e: '#3b8a2e', f: '#b4ec8a' }, desc: '바람이 불면 향이 멀리 퍼진다.' },
+    { id: 'sugar', role: 'season', name: '달빛 설탕', real: '설탕', cat: 'spice', rar: 0, price: 4, el: 'light', shelf: 99, t: { sweet: 2 }, spr: 'crystal',
+      pal: { a: '#fff1dc', b: '#d9c19a', c: '#ffffff' }, desc: '달빛에 말려 만든 설탕. 단맛이 깔끔하다.' },
+    { id: 'mustard', role: 'season', name: '화룡 겨자', real: '겨자', cat: 'spice', rar: 0, price: 6, el: 'fire', shelf: 12, t: { spicy: 2 }, spr: 'honey',
+      pal: { a: '#e8c030', b: '#a88a10', c: '#fff090', d: '#f2d850', w: '#ffffff', g: '#c9a070', k: '#7a5a20' }, desc: '코끝이 찡하다. 용이 재채기할 때 나온다는 소문.' },
+    { id: 'vinegar', role: 'season', name: '요정 식초', real: '식초', cat: 'spice', rar: 0, price: 5, el: 'water', shelf: 99, t: { sour: 2 }, spr: 'bottle',
+      pal: { d: '#a0e0b0', w: '#f4fff0', g: '#c9c2b4', c: '#ffffff', k: '#7a5a3a' }, desc: '새콤한 향이 요정의 날갯짓처럼 퍼진다.' },
     // 고급
     { id: 'cockatrice', name: '코카트리스 닭다리', real: '닭고기', cat: 'meat', rar: 1, price: 24, el: 'wind', shelf: 2, t: { umami: 2 }, spr: 'drumstick',
       pal: { a: '#e0a15a', b: '#a86c2e', c: '#f5c98a', w: '#f7f1e3' }, desc: '덜 익히면 먹은 사람이 잠깐 돌처럼 굳는다.' },
     { id: 'salmon', name: '무지개 연어', real: '연어', cat: 'sea', rar: 1, price: 28, el: 'water', shelf: 2, t: { umami: 2, sweet: 1 }, spr: 'fish',
       pal: { a: '#f08a7a', b: '#b85a6a', c: '#ffd0a0', d: '#7ab8f0', k: '#2a1a1a' }, desc: '비늘에 일곱 빛깔이 돈다.' },
-    { id: 'pepper', name: '불도마뱀 고추', real: '고추', cat: 'spice', rar: 1, price: 18, el: 'fire', shelf: 6, t: { spicy: 3 }, spr: 'pepper',
+    { id: 'pepper', role: 'season', name: '불도마뱀 고추', real: '고추', cat: 'spice', rar: 1, price: 18, el: 'fire', shelf: 6, t: { spicy: 3 }, spr: 'pepper',
       pal: { a: '#e0342a', b: '#9e1f1a', c: '#ff7a5a', d: '#5cb83f', e: '#2f7a25' }, desc: '만지면 손끝이 뜨겁다.' },
     { id: 'apple', name: '황혼사과', real: '사과', cat: 'fruit', rar: 1, price: 20, el: 'light', shelf: 5, t: { sweet: 2, sour: 1 }, spr: 'round',
       pal: { a: '#e8603a', b: '#a83a2a', c: '#ffb07a', d: '#5cb83f', e: '#6a4a2a' }, desc: '해 질 녘에 가장 달다.' },
@@ -72,7 +80,7 @@
     // 영웅
     { id: 'kraken', name: '크라켄 다리', real: '문어', cat: 'sea', rar: 3, price: 110, el: 'water', shelf: 2, t: { umami: 3, salty: 1 }, spr: 'tentacle',
       pal: { a: '#c0508a', b: '#82305e', c: '#f08ac0', w: '#ffd6ea' }, desc: '다리 하나가 어른 키만 하다.' },
-    { id: 'honey', name: '천공벌꿀', real: '꿀', cat: 'special', rar: 3, price: 95, el: 'light', shelf: 30, t: { sweet: 4 }, spr: 'honey',
+    { id: 'honey', role: 'season', name: '천공벌꿀', real: '꿀', cat: 'spice', rar: 3, price: 95, el: 'light', shelf: 30, t: { sweet: 4 }, spr: 'honey',
       pal: { a: '#f2b632', b: '#b87a12', c: '#ffe08a', d: '#fff3c4', w: '#ffffff', g: '#c9a070', k: '#7a5230' }, desc: '구름 위 벌집에서 딴 꿀.' },
     // 전설
     { id: 'ygg', name: '세계수 밀', real: '밀', cat: 'grain', rar: 4, price: 240, el: 'light', shelf: 20, t: { sweet: 1, umami: 1 }, spr: 'wheat',
@@ -82,17 +90,16 @@
       pal: { a: '#e0583a', b: '#9a2f1f', c: '#ffa07a', d: '#f2c94c' }, desc: '아직 따뜻하다. 어미가 찾으러 올지도 모른다.' },
   ];
 
-  // 조리 동작 → 미니게임 종류
-  // rhythm: 다가오는 박자에 맞춰 누르기 / timing: 움직이는 바늘을 구역에서 멈추기
-  // hold: 누르고 있으면 온도가 오르고 떼면 내려감 / sequence: 룬 순서대로 입력
-  const TECH = {
-    chop: { name: '썰기', game: 'rhythm', notes: 4, speed: 1.0, verb: '썰어요' },
-    knead: { name: '반죽', game: 'rhythm', notes: 5, speed: 0.85, verb: '반죽해요' },
-    grill: { name: '굽기', game: 'timing', speed: 1.3, perfect: 0.07, good: 0.22, verb: '구워요' },
-    boil: { name: '끓이기', game: 'timing', speed: 0.85, perfect: 0.09, good: 0.26, verb: '끓여요' },
-    fry: { name: '튀기기', game: 'hold', verb: '튀겨요' },
-    infuse: { name: '마력 주입', game: 'sequence', len: 4, time: 3.2, verb: '마력을 불어넣어요' },
+  // v0.4.0 조리법 삭제. 레시피에는 조리법이 없고, 조리할 때 미니게임이 재료 수만큼(최대 3판) 나온다.
+  //   rhythm: 다가오는 박자에 맞춰 누르기 / timing: 움직이는 바늘을 구역에서 멈추기
+  //   hold: 누르고 있으면 온도가 오르고 떼면 내려감 / sequence: 룬 순서대로 입력
+  const COOK = {
+    heat: { name: '불 조절', game: 'timing', speed: 1.2, perfect: 0.07, good: 0.22, verb: '불을 맞춰요' },
+    cut: { name: '손질', game: 'rhythm', notes: 4, speed: 1.0, verb: '손질해요' },
+    oil: { name: '온도 맞추기', game: 'hold', verb: '온도를 맞춰요' },
+    magic: { name: '마력 주입', game: 'sequence', len: 4, time: 3.2, verb: '마력을 불어넣어요' },
   };
+  const COOK_ORDER = ['heat', 'cut', 'oil', 'magic'];
 
   // 조리 등급
   const GRADES = {
@@ -101,10 +108,11 @@
     M: { name: 'MISS', mult: 0.6 },
   };
 
-  // 레시피 (v0.3.0 단계형). 단계 = 재료 수 = 조리 단계 수.
-  //   1단계: 재료 1개 + 조리법 1개 / 2단계: 재료 2개 + 조리법 2개 / 3단계: 재료 3개 + 조리법 3개
-  //   avg = 시장 평균가(적정가 기준, 대략 재료비 × 2.2 + 조리 단계당 5G), start = 처음부터 아는 레시피, hint = 연구·소문에 쓰는 단서
-  //   연구는 '재료 묶음 + 조리법 묶음'이 정확히 같아야 발견된다 (조리 순서는 상관없음).
+  // 레시피 (v0.4.0). 조리법도 단계도 없다.
+  //   ings = 구성 재료(1개 이상, 개수 제한 없음) / seasons = 꼭 필요한 맛내는 재료(없을 수도 있음)
+  //   avg = 시장 평균가, start = 처음부터 아는 레시피
+  //   연구는 '구성 재료 묶음 + 맛내는 재료 묶음'이 정확히 같으면 그 레시피를 발견한다.
+  //   레시피 재료를 모두 포함하되 다른 재료가 더 들어 있으면 '이상한 ○○' 변형 레시피로 등록된다 (core.research).
   const P = {   // 접시 팔레트 묶음 (같은 그림을 색만 바꿔 쓴다)
     potato: { a: '#d9b070', b: '#9a7040', c: '#f0d8a0', d: '#e8b04a', w: '#fbf7ee', g: '#c9c2b4' },
     fries: { a: '#f0c040', b: '#b8862a', c: '#fff0a0', d: '#e8603a', w: '#fbf7ee', g: '#c9c2b4' },
@@ -133,85 +141,51 @@
     omelet: { a: '#f8c030', b: '#c07a10', c: '#fff090', d: '#e0342a', w: '#fbf7ee', g: '#c9c2b4' },
   };
   const RECIPES = [
-    // ── 1단계: 재료 1 + 조리법 1 ──
-    { id: 'bakedpotato', name: '구운 땅굴감자', ings: ['potato'], steps: ['grill'], avg: 18, spr: 'bread', pal: P.potato, start: true,
-      hint: '땅굴감자는 불에 굽기만 해도 맛있다.' },
-    { id: 'potatofry', name: '땅굴감자 튀김', ings: ['potato'], steps: ['fry'], avg: 20, spr: 'plate', pal: P.fries, hidden: true,
-      hint: '땅굴감자를 펄펄 끓는 기름에 넣으면 바삭하게 춤춘대.' },
-    { id: 'boarsteak', name: '멧돼지 숯불구이', ings: ['boar'], steps: ['grill'], avg: 36, spr: 'plate', pal: P.meat, hidden: true,
-      hint: '돌진멧돼지 고기는 그냥 불에 구워도 최고지!' },
-    { id: 'carrotsoup', name: '만드라고라 수프', ings: ['carrot'], steps: ['boil'], avg: 22, spr: 'bowl', pal: P.soupO, hidden: true,
-      hint: '만드라고라 당근을 푹 끓이면 비명이 노래로 바뀐대.' },
-    { id: 'oniontempura', name: '눈물양파 튀김', ings: ['onion'], steps: ['fry'], avg: 18, spr: 'plate', pal: P.onion, hidden: true,
-      hint: '눈물양파를 기름에 튀기면 눈물 대신 웃음이 난다나.' },
-    { id: 'flatbread', name: '들판 납작빵', ings: ['flour'], steps: ['knead'], avg: 15, spr: 'bread', pal: P.bread, hidden: true,
-      hint: '들판밀 가루는 반죽만 잘해도 한 끼가 된다.' },
-    { id: 'slimejelly', name: '탱글 슬라임 젤리', ings: ['slime'], steps: ['boil'], avg: 20, spr: 'jelly', pal: P.jellyB, hidden: true,
-      hint: '슬라임 젤리를 끓였다 식히면 탱탱한 디저트가 돼.' },
-    { id: 'herbsalad', name: '바람허브 무침', ings: ['herb'], steps: ['chop'], avg: 15, spr: 'bowl', pal: P.soupG, hidden: true,
-      hint: '바람허브는 잘게 썰어 무치기만 해도 향이 퍼져.' },
-    { id: 'chickenfry', name: '코카트리스 튀김', ings: ['cockatrice'], steps: ['fry'], avg: 58, spr: 'plate', pal: P.chicken, hidden: true,
-      hint: '코카트리스 닭다리 튀김… 돌처럼 굳을 만큼 맛있대.' },
-    { id: 'salmonsteak', name: '무지개 연어구이', ings: ['salmon'], steps: ['grill'], avg: 66, spr: 'plate', pal: P.salmon, hidden: true,
-      hint: '무지개 연어는 불에 구우면 일곱 빛깔로 빛나.' },
-    { id: 'mushgrill', name: '발광버섯 꼬치', ings: ['mushroom'], steps: ['grill'], avg: 52, spr: 'skewer', pal: P.mush, hidden: true,
-      hint: '발광버섯은 숯불에 구우면 더 환하게 빛나.' },
-    { id: 'applecompote', name: '황혼사과 조림', ings: ['apple'], steps: ['boil'], avg: 48, spr: 'bowl', pal: P.apple, hidden: true,
-      hint: '황혼사과를 냄비에 졸이면 노을 맛이 난대.' },
-    { id: 'minoroast', name: '미노타우로스 로스트', ings: ['minotaur'], steps: ['grill'], avg: 136, spr: 'plate', pal: P.meat, hidden: true,
-      hint: '미노타우로스 우둔은 불 앞에서 오래 버텨야 하는 고기야.' },
-    { id: 'clamsoup', name: '세이렌 조개탕', ings: ['clam'], steps: ['boil'], avg: 118, spr: 'bowl', pal: P.soupC, hidden: true,
-      hint: '세이렌 조개는 끓이면 노래하듯 국물이 우러나.' },
-    { id: 'fairyberry', name: '반짝 요정딸기', ings: ['strawberry'], steps: ['infuse'], avg: 110, spr: 'jelly', pal: P.jellyR, hidden: true,
-      hint: '요정딸기에 마력을 불어넣으면 반짝이는 디저트가 된대.' },
-    { id: 'krakengrill', name: '크라켄 숯불구이', ings: ['kraken'], steps: ['grill'], avg: 245, spr: 'skewer', pal: P.kraken, hidden: true,
-      hint: '크라켄 다리는 통째로 숯불에 올려야 제맛이지.' },
-    // ── 2단계: 재료 2 + 조리법 2 (1단계 레시피를 2개 찾으면 연구 가능) ──
-    { id: 'stew', name: '멧돼지 감자 스튜', ings: ['boar', 'potato'], steps: ['chop', 'boil'], avg: 54, spr: 'bowl', pal: P.soupB, hidden: true,
-      hint: '고기와 감자를 썰어 한 냄비에 끓인 그 요리 알아?' },
-    { id: 'bread', name: '허브 들판빵', ings: ['flour', 'herb'], steps: ['knead', 'grill'], avg: 32, spr: 'bread', pal: P.herbBread, hidden: true,
-      hint: '밀가루 반죽에 허브를 넣고 구우면 향긋한 빵이 되지.' },
-    { id: 'carrotonion', name: '당근 양파 볶음', ings: ['carrot', 'onion'], steps: ['chop', 'fry'], avg: 40, spr: 'plate', pal: P.onion, hidden: true,
-      hint: '당근과 양파를 썰어 기름에 볶으면 달큰해져.' },
-    { id: 'skewer', name: '코카트리스 꼬치', ings: ['cockatrice', 'onion'], steps: ['chop', 'grill'], avg: 76, spr: 'skewer', pal: P.skewer, hidden: true,
-      hint: '닭다리랑 양파를 썰어 꼬치에 끼워 구운 거, 모험가들 간식이야.' },
-    { id: 'pudding', name: '슬라임 우유 푸딩', ings: ['slime', 'milk'], steps: ['boil', 'infuse'], avg: 65, spr: 'jelly', pal: P.jellyW, hidden: true,
-      hint: '슬라임과 우유를 끓이고 마력을 더하면 흔들리는 푸딩!' },
-    { id: 'salmonsalt', name: '무지개 연어 소금구이', ings: ['salmon', 'salt'], steps: ['chop', 'grill'], avg: 80, spr: 'plate', pal: P.salmon, hidden: true,
-      hint: '연어를 썰어 소금을 뿌려 구운 요리, 바닷가 명물이래.' },
-    { id: 'applepie', name: '황혼사과 파이', ings: ['apple', 'flour'], steps: ['knead', 'grill'], avg: 65, spr: 'pie', pal: P.pie, hidden: true,
-      hint: '해 질 녘 과일을 반죽에 넣고 구우면 어떨까.' },
-    { id: 'firestir', name: '불꽃 멧돼지 볶음', ings: ['boar', 'pepper'], steps: ['chop', 'fry'], avg: 80, spr: 'plate', pal: P.fire, hidden: true,
-      hint: '혀가 타들어 갈 듯한 붉은 고기 볶음이 먹고 싶다.' },
-    { id: 'herbchicken', name: '바람허브 닭구이', ings: ['cockatrice', 'herb'], steps: ['chop', 'grill'], avg: 74, spr: 'plate', pal: P.chicken, hidden: true,
-      hint: '닭다리에 허브를 썰어 올려 구우면 바람 향이 난대.' },
-    { id: 'mushsoup', name: '발광버섯 크림수프', ings: ['mushroom', 'milk'], steps: ['chop', 'boil'], avg: 98, spr: 'bowl', pal: P.soupW, hidden: true,
-      hint: '밤처럼 빛나는 하얀 수프가 있다던데… 버섯이랑 우유?' },
-    { id: 'clamonion', name: '세이렌 조개 술찜', ings: ['clam', 'onion'], steps: ['chop', 'boil'], avg: 138, spr: 'bowl', pal: P.soupC, hidden: true,
-      hint: '노래하는 조개와 눈물양파를 함께 끓인 술찜이 있대.' },
-    { id: 'berrycream', name: '요정딸기 크림', ings: ['strawberry', 'milk'], steps: ['chop', 'infuse'], avg: 155, spr: 'jelly', pal: P.jellyR, hidden: true,
-      hint: '요정딸기와 우유에 마력을 섞은 크림, 귀족들이 좋아해.' },
-    { id: 'honeychicken', name: '천공꿀 닭구이', ings: ['cockatrice', 'honey'], steps: ['grill', 'infuse'], avg: 270, spr: 'plate', pal: P.chicken, hidden: true,
-      hint: '구름 위의 달콤함을 바른, 날개 달린 고기.' },
-    { id: 'minosteak', name: '미궁 스테이크', ings: ['minotaur', 'truffle'], steps: ['grill', 'infuse'], avg: 285, spr: 'plate', pal: P.meat, hidden: true,
-      hint: '미궁의 고기에 그림자의 향을 더하면 왕도 울고 간다더라.' },
-    { id: 'krakenfire', name: '화염 크라켄', ings: ['kraken', 'pepper'], steps: ['chop', 'grill'], avg: 290, spr: 'skewer', pal: P.kraken, hidden: true,
-      hint: '거대한 바다 괴물의 다리를 불의 열매랑 굽는다면…' },
-    // ── 3단계: 재료 3 + 조리법 3 (2단계 레시피를 3개 찾으면 연구 가능) ──
-    { id: 'royalstew', name: '왕실 멧돼지 스튜', ings: ['boar', 'potato', 'carrot'], steps: ['chop', 'boil', 'infuse'], avg: 78, spr: 'bowl', pal: P.soupB, hidden: true,
-      hint: '스튜에 당근을 더하고 마력을 불어넣은 왕실 요리가 있다지.' },
-    { id: 'surfturf', name: '바다와 대지 플래터', ings: ['boar', 'salmon', 'potato'], steps: ['chop', 'grill', 'fry'], avg: 120, spr: 'plate', pal: P.salmon, hidden: true,
-      hint: '바다 것과 땅 것을 한 접시에 올린 요리가 유행이래.' },
-    { id: 'seafood', name: '세이렌 해물찜', ings: ['clam', 'salmon', 'onion'], steps: ['chop', 'boil', 'infuse'], avg: 205, spr: 'bowl', pal: P.soupC, hidden: true,
-      hint: '노래하는 조개랑 무지개 생선을 같이 찐 요리, 먹어 봤어?' },
-    { id: 'berrytart', name: '요정딸기 타르트', ings: ['strawberry', 'flour', 'milk'], steps: ['knead', 'grill', 'infuse'], avg: 170, spr: 'pie', pal: P.tart, hidden: true,
-      hint: '요정이 키운 붉은 열매로 만든 디저트를 찾고 있어.' },
-    { id: 'krakenskewer', name: '화염 크라켄 꼬치', ings: ['kraken', 'pepper', 'onion'], steps: ['chop', 'grill', 'fry'], avg: 310, spr: 'skewer', pal: P.kraken, hidden: true,
-      hint: '크라켄과 불도마뱀 고추, 양파를 꿴 꼬치는 전설이야.' },
-    { id: 'yggbread', name: '세계수 황금빵', ings: ['ygg', 'honey', 'milk'], steps: ['knead', 'grill', 'infuse'], avg: 790, spr: 'bread', pal: P.gold, hidden: true,
-      hint: '세계수의 이삭으로 빵을 구우면 축복이 깃든다고 해.' },
-    { id: 'dragonomelet', name: '불사조 오믈렛', ings: ['dragonegg', 'milk', 'salt'], steps: ['chop', 'fry', 'infuse'], avg: 1200, spr: 'omelet', pal: P.omelet, hidden: true,
-      hint: '용의 알… 감히 그걸 요리할 수 있는 셰프가 있을까.' },
+    // ── 구성 재료 하나로 ──
+    { id: 'bakedpotato', name: '구운 땅굴감자', ings: ['potato'], avg: 18, spr: 'bread', pal: P.potato, start: true },
+    { id: 'boarsteak', name: '멧돼지 숯불구이', ings: ['boar'], avg: 36, spr: 'plate', pal: P.meat, hidden: true },
+    { id: 'carrotsoup', name: '만드라고라 수프', ings: ['carrot'], avg: 22, spr: 'bowl', pal: P.soupO, hidden: true },
+    { id: 'oniontempura', name: '눈물양파 튀김', ings: ['onion'], avg: 18, spr: 'plate', pal: P.onion, hidden: true },
+    { id: 'flatbread', name: '들판 납작빵', ings: ['flour'], avg: 15, spr: 'bread', pal: P.bread, hidden: true },
+    { id: 'slimejelly', name: '탱글 슬라임 젤리', ings: ['slime'], avg: 20, spr: 'jelly', pal: P.jellyB, hidden: true },
+    { id: 'chickenfry', name: '코카트리스 튀김', ings: ['cockatrice'], avg: 58, spr: 'plate', pal: P.chicken, hidden: true },
+    { id: 'salmonsteak', name: '무지개 연어구이', ings: ['salmon'], avg: 66, spr: 'plate', pal: P.salmon, hidden: true },
+    { id: 'mushgrill', name: '발광버섯 꼬치', ings: ['mushroom'], avg: 52, spr: 'skewer', pal: P.mush, hidden: true },
+    { id: 'applecompote', name: '황혼사과 조림', ings: ['apple'], avg: 48, spr: 'bowl', pal: P.apple, hidden: true },
+    { id: 'minoroast', name: '미노타우로스 로스트', ings: ['minotaur'], avg: 136, spr: 'plate', pal: P.meat, hidden: true },
+    { id: 'clamsoup', name: '세이렌 조개탕', ings: ['clam'], avg: 118, spr: 'bowl', pal: P.soupC, hidden: true },
+    { id: 'fairyberry', name: '반짝 요정딸기', ings: ['strawberry'], avg: 110, spr: 'jelly', pal: P.jellyR, hidden: true },
+    { id: 'krakengrill', name: '크라켄 숯불구이', ings: ['kraken'], avg: 245, spr: 'skewer', pal: P.kraken, hidden: true },
+    // ── 구성 재료 하나 + 맛내는 재료 ──
+    { id: 'sweetpotato', name: '달콤 감자 조림', ings: ['potato'], seasons: ['sugar'], avg: 24, spr: 'bread', pal: P.potato, hidden: true },
+    { id: 'herbbread', name: '허브 들판빵', ings: ['flour'], seasons: ['herb'], avg: 32, spr: 'bread', pal: P.herbBread, hidden: true },
+    { id: 'mustardboar', name: '겨자 멧돼지 구이', ings: ['boar'], seasons: ['mustard'], avg: 50, spr: 'plate', pal: P.meat, hidden: true },
+    { id: 'firestir', name: '불꽃 멧돼지 볶음', ings: ['boar'], seasons: ['pepper'], avg: 80, spr: 'plate', pal: P.fire, hidden: true },
+    { id: 'spicychicken', name: '매콤 닭구이', ings: ['cockatrice'], seasons: ['mustard'], avg: 66, spr: 'plate', pal: P.chicken, hidden: true },
+    { id: 'herbchicken', name: '바람허브 닭구이', ings: ['cockatrice'], seasons: ['herb'], avg: 74, spr: 'plate', pal: P.chicken, hidden: true },
+    { id: 'salmonsalt', name: '무지개 연어 소금구이', ings: ['salmon'], seasons: ['salt'], avg: 80, spr: 'plate', pal: P.salmon, hidden: true },
+    { id: 'salmonsour', name: '새콤 연어 마리네', ings: ['salmon'], seasons: ['vinegar'], avg: 72, spr: 'plate', pal: P.salmon, hidden: true },
+    { id: 'sugarapple', name: '설탕 사과 졸임', ings: ['apple'], seasons: ['sugar'], avg: 55, spr: 'bowl', pal: P.apple, hidden: true },
+    { id: 'honeychicken', name: '천공꿀 닭구이', ings: ['cockatrice'], seasons: ['honey'], avg: 270, spr: 'plate', pal: P.chicken, hidden: true },
+    { id: 'krakenfire', name: '화염 크라켄', ings: ['kraken'], seasons: ['pepper'], avg: 290, spr: 'skewer', pal: P.kraken, hidden: true },
+    // ── 구성 재료 둘 ──
+    { id: 'stew', name: '멧돼지 감자 스튜', ings: ['boar', 'potato'], avg: 54, spr: 'bowl', pal: P.soupB, hidden: true },
+    { id: 'carrotonion', name: '당근 양파 볶음', ings: ['carrot', 'onion'], avg: 40, spr: 'plate', pal: P.onion, hidden: true },
+    { id: 'skewer', name: '코카트리스 꼬치', ings: ['cockatrice', 'onion'], avg: 76, spr: 'skewer', pal: P.skewer, hidden: true },
+    { id: 'pudding', name: '슬라임 우유 푸딩', ings: ['slime', 'milk'], avg: 65, spr: 'jelly', pal: P.jellyW, hidden: true },
+    { id: 'applepie', name: '황혼사과 파이', ings: ['apple', 'flour'], avg: 65, spr: 'pie', pal: P.pie, hidden: true },
+    { id: 'mushsoup', name: '발광버섯 크림수프', ings: ['mushroom', 'milk'], avg: 98, spr: 'bowl', pal: P.soupW, hidden: true },
+    { id: 'clamonion', name: '세이렌 조개 술찜', ings: ['clam', 'onion'], avg: 138, spr: 'bowl', pal: P.soupC, hidden: true },
+    { id: 'berrycream', name: '요정딸기 크림', ings: ['strawberry', 'milk'], avg: 155, spr: 'jelly', pal: P.jellyR, hidden: true },
+    { id: 'minosteak', name: '미궁 스테이크', ings: ['minotaur', 'truffle'], avg: 285, spr: 'plate', pal: P.meat, hidden: true },
+    // ── 구성 재료 셋 이상 / 맛내는 재료 포함 ──
+    { id: 'royalstew', name: '왕실 멧돼지 스튜', ings: ['boar', 'potato', 'carrot'], avg: 78, spr: 'bowl', pal: P.soupB, hidden: true },
+    { id: 'surfturf', name: '바다와 대지 플래터', ings: ['boar', 'salmon', 'potato'], avg: 120, spr: 'plate', pal: P.salmon, hidden: true },
+    { id: 'seafood', name: '세이렌 해물찜', ings: ['clam', 'salmon', 'onion'], avg: 205, spr: 'bowl', pal: P.soupC, hidden: true },
+    { id: 'berrytart', name: '요정딸기 타르트', ings: ['strawberry', 'flour', 'milk'], seasons: ['sugar'], avg: 170, spr: 'pie', pal: P.tart, hidden: true },
+    { id: 'krakenskewer', name: '화염 크라켄 꼬치', ings: ['kraken', 'onion'], seasons: ['pepper'], avg: 310, spr: 'skewer', pal: P.kraken, hidden: true },
+    { id: 'yggbread', name: '세계수 황금빵', ings: ['ygg', 'milk'], seasons: ['honey'], avg: 790, spr: 'bread', pal: P.gold, hidden: true },
+    { id: 'dragonomelet', name: '불사조 오믈렛', ings: ['dragonegg', 'milk'], seasons: ['salt'], avg: 1200, spr: 'omelet', pal: P.omelet, hidden: true },
   ];
 
   // 레시피 등급 (발견 시 판정)
@@ -271,6 +245,16 @@
     goblin: { name: '황금 고블린', wealth: 1.0, patience: 1.2, skin: '#e8c040', hair: '#8a6a1a', cloth: '#a0602a', tip: 5 },
   };
 
+  // v0.4.0 돌발 손님: 평범한 손님 사이에 갑자기 끼어든다. 주차(=난이도)가 오를수록 종류가 늘고 자주 나온다.
+  //   weekMin = 이 주차부터 등장, w = 등장 가중치, patience = 인내심 배율, wealth = 재력 배율
+  //   rude: 진상 — 조리가 훌륭하지 않으면 값을 깎고 난리. thief: 먹튀 — 다 먹고 도망, 도망가는 걸 눌러 잡으면 값을 받는다.
+  //   gourmet: 미식가 — 비싼 요리를 고르고, 이상한 재료를 간파한다. 완벽하게 만들면 극찬(×2.2).
+  const SURPRISES = {
+    rude: { name: '진상 손님', weekMin: 1, w: 4, patience: 0.55, wealth: 0.9, tag: '진상', desc: '인내심이 짧고, 조리가 훌륭하지 않으면 값을 깎아 달라며 난리를 칩니다. PERFECT에 가깝게 만들면 오히려 감동합니다.' },
+    gourmet: { name: '미식가', weekMin: 2, w: 3, patience: 1.3, wealth: 1.7, tag: '미식가', desc: '비싼 요리를 고르고, 레시피에 없는 재료를 귀신같이 알아챕니다. 완벽하게 만들면 극찬(×2.2)합니다.' },
+    thief: { name: '먹튀 손님', weekMin: 3, w: 3, patience: 1.0, wealth: 1.0, tag: '먹튀', desc: '다 먹고 값을 내지 않고 도망칩니다. 도망치는 순간 손님을 눌러 잡으면 값을 받습니다.' },
+  };
+
   // 주간 보스 손님 (Balatro 보스 블라인드처럼 하루 전체 규칙이 바뀐다)
   const BOSSES = [
     { id: 'king', name: '미각을 잃은 왕', rule: '오늘은 족보 배율이 무시되고, 조리 등급 효과가 2배가 됩니다.', mods: { noCombos: true, cookPow: 2 }, pay: 6,
@@ -285,13 +269,13 @@
 
   // 셰프의 비기 (Balatro 조커형 유물). 슬롯 5칸
   const RELICS = [
-    { id: 'ladle', name: '할머니의 국자', cost: 120, desc: '끓이기가 들어간 요리 +30G (배율 전에 더함)' },
+    { id: 'ladle', name: '할머니의 국자', cost: 120, desc: '재료가 3개 이상 든 푸짐한 요리 +30G (배율 전에 더함)' },
     { id: 'greedplate', name: '탐욕의 금접시', cost: 200, desc: '손님 수 ×0.8, 모든 판매 ×1.8' },
     { id: 'phoenix', name: '불사조 깃털', cost: 150, desc: '하루 첫 MISS를 GOOD으로 바꿔 줌' },
     { id: 'apron', name: '광신도의 앞치마', cost: 180, desc: '같은 요리를 연달아 팔면 판매가 +5%씩 누적' },
     { id: 'dice', name: '도박사의 주사위', cost: 160, desc: '판매할 때마다 ×0.5 ~ ×3.0 무작위' },
-    { id: 'mithril', name: '미스릴 식칼', cost: 140, desc: '썰기·반죽 판정 범위 +40%' },
-    { id: 'flint', name: '정령의 부싯돌', cost: 140, desc: '굽기·끓이기·튀기기 판정 범위 +35%' },
+    { id: 'mithril', name: '미스릴 식칼', cost: 140, desc: '손질(박자) 미니게임 판정 범위 +40%' },
+    { id: 'flint', name: '정령의 부싯돌', cost: 140, desc: '불 조절·온도 맞추기 판정 범위 +35%' },
     { id: 'lute', name: '음유시인의 류트', cost: 130, desc: '손님 수 ×1.15' },
     { id: 'register', name: '황금 계산대', cost: 170, desc: '판매마다 보유 비기 1개당 +4G' },
     { id: 'hourglass', name: '모래시계', cost: 150, desc: '손님 인내심 +30%' },
@@ -328,20 +312,21 @@
     { id: 'critic', type: 'neutral', w: 6, title: '미식 마도사 출몰 소문', text: '변장한 미식 마도사가 내일 온다. 만족시키면 사흘간 대박, 실망시키면…' },
     { id: 'slimeraid', type: 'bad', w: 7, title: '슬라임 습격', text: '밤사이 슬라임이 채소·과일 일부를 먹었다… 대신 슬라임 젤리 3개를 붙잡았다.' },
     { id: 'drought', type: 'bad', w: 6, title: '흉작', text: '채소·과일 시세 ×1.6 (3일)', priceCat: { veg: 1.6, fruit: 1.6 }, days: 3 },
-    { id: 'rain', type: 'bad', w: 6, title: '장마', text: '내일 손님 ×0.75. 대신 끓인 요리는 ×1.3에 팔린다.' },
+    { id: 'rain', type: 'bad', w: 6, title: '장마', text: '내일 손님 ×0.75. 대신 물 원소 재료가 든 촉촉한 요리는 ×1.3에 팔린다.' },
     { id: 'blockade', type: 'bad', w: 5, title: '마왕군 보급로 차단', text: '고기 시세 ×1.5 (3일)', priceCat: { meat: 1.5 }, days: 3 },
     { id: 'rival', type: 'bad', w: 6, title: '마왕 버거 할인 행사', text: '경쟁점 할인 때문에 내일 손님 ×0.8' },
     { id: 'suspicious', type: 'choice', w: 5, title: '수상한 상인', text: '"용의 눈물"이라는 병을 150G에 팔겠다고 한다. 진품이면 전설 재료가 들어 있다는데…' },
   ];
 
-  // 주간 트렌드. test: 요리가 트렌드에 맞는지 판정 조건
+  // 주간 트렌드 (v0.4.0): '구성 재료'와 '맛' 두 가지를 모두 갖춘 요리만 유행에 올라탄다.
+  //   main = 구성 재료 조건 ({ cat } 종류 또는 { ing } 특정 재료), taste/min = 요리 전체 맛 합계가 min 이상
   const TRENDS = [
-    { id: 'spicy', name: '매운맛 열풍', test: { taste: 'spicy', min: 2 } },
-    { id: 'sea', name: '해산물 붐', test: { cat: 'sea' } },
-    { id: 'sweet', name: '디저트 열풍', test: { taste: 'sweet', min: 3 } },
-    { id: 'meat', name: '고기 축제', test: { cat: 'meat' } },
-    { id: 'veggie', name: '엘프 채식 주간', test: { noCat: 'meat' } },
-    { id: 'soup', name: '뜨끈한 국물', test: { step: 'boil' } },
+    { id: 'spicymeat', name: '매운 고기 열풍', main: { cat: 'meat' }, mainLabel: '고기', taste: 'spicy', min: 2 },
+    { id: 'soursea', name: '새콤 해산물 붐', main: { cat: 'sea' }, mainLabel: '해산물', taste: 'sour', min: 2 },
+    { id: 'sweetfruit', name: '달콤 과일 디저트 열풍', main: { cat: 'fruit' }, mainLabel: '과일', taste: 'sweet', min: 3 },
+    { id: 'saltypotato', name: '짭짤 감자 주간', main: { ing: 'potato' }, mainLabel: '땅굴감자', taste: 'salty', min: 2 },
+    { id: 'sweetbread', name: '달콤 빵 열풍', main: { cat: 'grain' }, mainLabel: '곡물', taste: 'sweet', min: 2 },
+    { id: 'herbveg', name: '향긋 채소 주간 (엘프 환영)', main: { cat: 'veg' }, mainLabel: '채소', taste: 'bitter', min: 1 },
   ];
   // 요일별 트렌드 단계: 태동 → 유행 → 과열
   const TREND_PHASES = [
@@ -398,15 +383,22 @@
     masteryThresholds: [5, 15, 30, 50, 80],
     patentDays: 7, patentMult: 1.3,
     // v0.3.0
-    tierUnlock: { 2: 2, 3: 3 },   // 2단계 연구 = 1단계 레시피 2개 발견, 3단계 연구 = 2단계 레시피 3개 발견
     stockBuffer: 1.1,             // 장보기 계획: 예상 손님 × 1.1 을 메뉴 수로 나눈 만큼 요리별로 준비
     startGift: [['potato', 10]],  // 개업 선물 (시작 메뉴 '구운 땅굴감자' 재료)
+    // v0.4.0
+    idleGap: 5,                   // 손님이 없을 때 다음 손님까지 최대 이만큼(장사 시간 초)만 쉰다. 더 길면 건너뛴다
+    clueChance: 0.2,              // 손님이 주문하러 올 때 단서를 흘릴 확률
+    variantFairPenalty: 0.1,      // 레시피에 없는 재료 1개당 적정가 -10% (최소 variantFairMin)
+    variantFairMin: 0.45,
+    variantSatPenalty: 0.5,       // 레시피에 없는 재료 1개당 만족도 -0.5
+    surpriseChance: [0.04, 0.08, 0.12, 0.16, 0.2],   // 주차별 평범한 손님이 돌발 손님일 확률 (난이도)
+    thiefRunSeconds: 3.5,         // 먹튀가 도망쳐 문에 닿기까지 잡을 수 있는 시간
   };
 
   return {
     RARITY, CATS, ELEMENTS, TASTES, QUALITY_PRICE, QUALITY_SAT, QUALITY_WEIGHTS,
-    INGREDIENTS, TECH, GRADES, RECIPES, RECIPE_GRADES, GOOD_PAIRS, BAD_PAIRS, COMBOS,
-    SPECIES, SPECIALS, BOSSES, RELICS, MARKETING, UPGRADES, EVENTS, TRENDS, TREND_PHASES,
+    INGREDIENTS, COOK, COOK_ORDER, GRADES, RECIPES, RECIPE_GRADES, GOOD_PAIRS, BAD_PAIRS, COMBOS,
+    SPECIES, SPECIALS, SURPRISES, BOSSES, RELICS, MARKETING, UPGRADES, EVENTS, TRENDS, TREND_PHASES,
     TITLES, LOAN_SCHEDULE, WEEKDAYS, BAL,
   };
 });
