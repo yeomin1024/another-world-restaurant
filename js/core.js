@@ -1,4 +1,5 @@
-// VERSION: v0.6.0 — 2026-12-18 — 파밍 장소 진열(genFarm)·희귀 상점·재료 판매, 평판 레벨(addFav), 반응 5단계 확률(reactionProbs/rollReaction), 가격 범위, 메뉴 시너지, 손님 규모(rollParty)·상인 전리품, 미식가 입맛, 논레시피, 유행 가변 기간·수요 시세, 단서 50% 미만 (v0.5.1 — enhanceInfo 골드 공식을 BAL.enhanceGold 로 분리·완화 (v0.5.0: 유행 여러 개(재료 또는 맛 한 가지, 기간제 교체: initTrends/rollTrends/activeTrends/ingTrendHits), 숙련 강화(enhanceInfo/enhance), 레시피 등급(recTier), 희귀도 10단계 대응
+// VERSION: v0.7.0 — 2026-12-18 — 파밍 하루 1회 뽑기(farmDraw)·식료품 상점(shopStock), 다단계 가게 확장(upLv/upInfo/seatCount/menuSlotCount/staffSpec/farmSpec), 손님 수 공식(visitorCount), 평판 레벨 보상(repReward), 의뢰(rollQuests/questEvent), 조리 미니게임 순환·등급 난이도(cookRounds/tierZone), 버린 조합(research) · avgPortions(장보기 그릇 수)·followerVisitors(팔로워 상한)·questTarget/questReward(규모 비례)·buyProb(B.buyMid)·farmDraw 대박은 덤·아는 재료 가중
+// v0.6.0 — 2026-12-18 — 파밍 장소 진열(genFarm)·희귀 상점·재료 판매, 평판 레벨(addFav), 반응 5단계 확률(reactionProbs/rollReaction), 가격 범위, 메뉴 시너지, 손님 규모(rollParty)·상인 전리품, 미식가 입맛, 논레시피, 유행 가변 기간·수요 시세, 단서 50% 미만 (v0.5.1 — enhanceInfo 골드 공식을 BAL.enhanceGold 로 분리·완화 (v0.5.0: 유행 여러 개(재료 또는 맛 한 가지, 기간제 교체: initTrends/rollTrends/activeTrends/ingTrendHits), 숙련 강화(enhanceInfo/enhance), 레시피 등급(recTier), 희귀도 10단계 대응
 // v0.4.0: 조리법·단계 삭제. 연구=구성 재료+맛내는 재료(개수 제한 없음), 변형 레시피(이상한 ○○), 단서 굴리기(rollClue), 재료+맛 유행, 돌발 손님 정산
 // v0.3.0: 연구를 '재료 n + 조리법 n'으로 단순화, 단계 해금(maxTier), 장보기 계획(stockPlan), 메뉴별 반응(dishAdvice)
 // v0.1.1: feverStep 추가 (피버 게이지 규칙을 테스트 가능한 순수 함수로)
@@ -136,8 +137,9 @@
   const priceBounds = (g, rid) => { const f = fairPrice(g, rid); return [Math.max(1, Math.round(f * B.priceRange[0])), Math.max(2, Math.round(f * B.priceRange[1]))]; };
   const clampPrice = (g, rid, v) => { const [lo, hi] = priceBounds(g, rid); return clamp(Math.round(v) || lo, lo, hi); };
   const wtp = (fair, wealth, rep, trendMult = 1, extra = 1) => fair * wealth * (1 + 0.08 * (rep - 3)) * trendMult * extra;
-  // 구매 확률: 가격이 지불 의향의 1.1배일 때 50%
-  const buyProb = (price, w) => (w <= 0 ? 0 : 1 / (1 + Math.exp(6 * (price / w - 1.1))));
+  // 구매 확률: 가격이 지불 의향의 B.buyMid배일 때 50%.
+  // v0.7.0: 1.1 → 1.25. 1일째 평균가(기본 가격)에서 평민 구매율이 32%뿐이라 손님 절반이 '비싸다'며 떠나던 문제 (플레이 테스트: 17명 중 9명)
+  const buyProb = (price, w) => (w <= 0 ? 0 : 1 / (1 + Math.exp(6 * (price / w - B.buyMid))));
   // 가격 안전 점검: 경고 문자열 배열을 돌려준다 (빈 배열이면 통과)
   function priceWarnings(price, cost, fair) {
     const w = [];
@@ -323,7 +325,7 @@
     const priceRel = o.priceRel != null ? o.priceRel : 1;
     let s = 3 + (o.cookMult - 1) * 4 + (o.qualMult - 1) * 2 + 0.35 * o.goodCombos - 1.2 * (1 - o.patienceLeft);
     s += clamp(-B.priceScoreSlope * (priceRel - 1), B.priceScoreMin, B.priceScoreMax);
-    s += B.masteryScore * (o.mastery || 0) + B.synergyScore * (o.synergyCount || 0);
+    s += B.masteryScore * (o.mastery || 0) + B.synergyScore * (o.synergyCount || 0) + (o.decor || 0);   // v0.7.0 인테리어
     if (o.weirdHate) s -= 1.5;
     s -= B.variantSatPenalty * (o.extraCount || 0);   // 레시피에 없는 재료가 많을수록 반응이 나빠진다
     if (o.nonRecipe) s -= B.nonRecipeSat;
@@ -363,16 +365,20 @@
   const favGain = (level, power = 1) => B.reactFav[level - 1] * power;
 
   // ───────────────────────── 손님 수·도착 시각 ─────────────────────────
+  // v0.7.0 손님 수: 기본 + 평판 레벨 + 팔로워 + 간판 레벨, 여기에 신장개업·홍보·이벤트·비기 배율.
+  //   (v0.6.0: 8 + 팔로워/50 에 평판 배율 0.6+0.2×평판 → 신장개업 뒤 하루 8~13명이라 장사가 비었다)
+  // v0.7.0 팔로워 효과는 점점 줄어들고 상한이 있다 (100명 +4, 400명 +8, 900명 이상 +12)
+  const followerVisitors = (g) => Math.min(B.followerCap, Math.floor(Math.sqrt(Math.max(0, g.followers || 0)) * B.followerK));
   function visitorCount(g) {
-    const base = B.baseVisitors + Math.floor((g.followers || 0) / 50);
+    const lv = g.repLv || 1;
+    const base = B.visitBase + B.visitPerLv * (lv - 1) + followerVisitors(g) + B.signPer * upLv(g, 'sign');
     const open = B.openingBuff[g.day - 1] || 1;
-    const repM = 0.6 + 0.2 * g.rep;
     const mk = (MKT[g.marketing] || MKT.none).mult;
     const ev = (g.today && g.today.visitMult) || 1;
     const relicM = (hasRelic(g, 'lute') ? 1.15 : 1) * (hasRelic(g, 'greedplate') ? 0.8 : 1) * (hasRelic(g, 'bell') ? 1.2 : 1) * (hasRelic(g, 'lantern') ? 1.1 : 1);
     const criticM = (g.buffs && g.buffs.criticDays > 0) ? 1.6 : 1;
-    const n = Math.max(3, Math.round(base * open * repM * mk * ev * relicM * criticM) + (hasRelic(g, 'banner') ? 3 : 0));
-    return { n, parts: { base, open, repM: r2(repM), mk, ev, relicM: r2(relicM), criticM } };
+    const n = Math.max(3, Math.round(base * open * mk * ev * relicM * criticM) + (hasRelic(g, 'banner') ? 3 : 0));
+    return { n, parts: { base: r2(base), lv, open, mk, ev, relicM: r2(relicM), criticM, sign: upLv(g, 'sign') } };
   }
   // 점심(0.17)·저녁(0.70) 두 번의 몰림 + 약간의 균등 분포. 반환값은 장사 시간 대비 비율(0~1)
   function arrivalSchedule(g, n) {
@@ -407,38 +413,92 @@
     if (g.today && g.today.merchant) out.push(rollSpecial(g, { discount: 0.5, merchant: true }));
     return out;
   }
-  // 파밍 장소(밭·목장·바다)의 하루 진열 (v0.6.0). 10~6등급(id 0~4) 재료를 뽑되, 그 장소의 '종류'(채소·고기·해산물…)가 최소 하나씩은 반드시 나온다.
-  // boost: 메뉴에 쓰는 재료 id 집합 → 뽑힐 가중치 ×8 (필요한 재료가 너무 안 나오지 않게)
+  // ── v0.7.0 파밍: 장소(밭·목장·바다)마다 하루 1회(장소 Lv3부터 2회) 무료 뽑기. 뽑힌 재료는 바로 창고로 간다 ──
+  //   묶음 수 = items[장소] + 장소 Lv. 그 장소의 '종류'(채소·과일·곡물·향신료 / 고기·유제품·달걀 / 해산물·소금)마다 최소 1묶음은 반드시 나온다.
+  //   묶음마다 jackpot 확률로 그 장소의 5~1등급 재료(대박)가 나온다. 품질(★)은 무작위
   const PLACE_KEYS = ['farm', 'ranch', 'sea'];
   const farmPool = (place) => D.INGREDIENTS.filter((i) => i.place === place && i.rar <= 4);
-  const farmQty = (g, rar) => { const [a, b] = B.farmQty[rar]; return rint(g, a, b); };
-  function genPlace(g, place, boost) {
-    const pool = farmPool(place);
-    const slots = Math.min(B.farmSlots[place], pool.length);
-    const w = (i) => B.farmWeight[i.rar] * (boost && boost.has(i.id) ? 8 : 1);
-    const picked = [];
-    // 1) 종류 보장: 그 장소에서 얻는 재료 종류마다 하나씩
-    [...new Set(pool.map((i) => i.cat))].forEach((cat) => {
-      const c = pool.filter((i) => i.cat === cat && !picked.includes(i));
-      if (c.length) picked.push(wpick(g, c, w));
-    });
-    // 2) 남는 칸은 가중치로 (중복 없이)
-    while (picked.length < slots) {
-      const c = pool.filter((i) => !picked.includes(i));
-      if (!c.length) break;
-      picked.push(wpick(g, c, w));
-    }
-    return picked.map((i) => {
-      const q = i.rar === 0 ? 2 : rollQuality(g);
-      return { id: i.id, q, price: marketPrice(g, i.id, q), qty: farmQty(g, i.rar), place };
-    }).sort((a, b) => ING[a.id].rar - ING[b.id].rar || a.id.localeCompare(b.id));
+  const jackpotPool = (place) => D.INGREDIENTS.filter((i) => i.place === place && i.rar >= 5);
+  function farmSpec(g, place) {
+    const lv = upLv(g, place), F = B.farm;
+    return { lv, items: F.items[place] + F.itemsPerLv * lv, qtyMult: 1 + F.qtyPerLv * lv, jackpot: F.jackpot + F.jackpotPerLv * lv, draws: lv >= F.twiceLv ? 2 : 1 };
   }
-  function genFarm(g, boost) {
-    const places = {};
-    PLACE_KEYS.forEach((pl) => { places[pl] = { items: genPlace(g, pl, boost), rerolls: 0 }; });
-    return places;
+  const farmDrawsLeft = (g, place) => farmSpec(g, place).draws - ((g.farmUsed && g.farmUsed[place]) || 0);
+  function farmDraw(g, place) {
+    const sp = farmSpec(g, place), pool = farmPool(place), jp = jackpotPool(place);
+    // v0.7.0 아는 레시피·단서에 쓰이는 재료는 더 잘 나온다 (×menuBoost). 뽑기 결과가 오늘 장사·연구에 쓸모 있게
+    const useful = new Set();
+    Object.keys(g.known || {}).forEach((rid) => { try { dishIngs(g, rid).forEach((id) => useful.add(id)); } catch (e) { /* 지워진 레시피 */ } });
+    Object.values(g.clues || {}).forEach((c) => (c.rev || []).forEach((id) => useful.add(id)));
+    const w = (i) => B.farm.weight[i.rar] * (useful.has(i.id) ? B.farm.menuBoost : 1);
+    const kinds = [...new Set(pool.map((i) => i.cat))];
+    const picks = kinds.map((cat) => wpick(g, pool.filter((i) => i.cat === cat), w));   // 종류 보장
+    while (picks.length < sp.items) picks.push(wpick(g, pool, w));
+    // 대박은 묶음을 바꾸지 않고 덤으로 한 묶음 더 (종류 보장이 깨지지 않게)
+    const out = [];
+    picks.forEach((ing) => {
+      const [a, b] = B.farm.qty[ing.rar];
+      out.push({ id: ing.id, q: ing.rar === 0 ? 2 : rollQuality(g), qty: Math.max(1, Math.round(rint(g, a, b) * sp.qtyMult)), jackpot: false });
+      if (jp.length && rand(g) < sp.jackpot) {
+        const j = wpick(g, jp, (i) => D.RARITY[i.rar].weight);
+        out.push({ id: j.id, q: rollQuality(g), qty: 1, jackpot: true });
+      }
+    });
+    // 같은 재료·품질은 한 묶음으로
+    const merged = [];
+    out.forEach((x) => { const m = merged.find((y) => y.id === x.id && y.q === x.q); if (m) m.qty += x.qty; else merged.push({ ...x }); });
+    return merged.sort((a, b) => ING[b.id].rar - ING[a.id].rar || a.id.localeCompare(b.id));
   }
   const farmKinds = (items) => [...new Set(items.map((x) => ING[x.id].cat))];
+  // ── v0.7.0 식료품 상점: 평판 레벨이 연 등급까지의 10~6등급 재료를 수량 제한 없이 판다 (유행 수요·이벤트·시세 변동 반영) ──
+  const repReward = (lv) => D.REP_LEVELS[Math.max(0, Math.min(D.REP_LEVELS.length, lv) - 1)];
+  const shopRarMax = (g) => repReward(g.repLv || 1).shopRar;
+  const rareOpen = (g) => D.REP_LEVELS.some((r) => r.rare && (g.repLv || 1) >= r.lv);
+  const shopStock = (g) => D.INGREDIENTS.filter((i) => i.rar <= shopRarMax(g)).sort((a, b) => a.rar - b.rar || PLACE_KEYS.indexOf(a.place) - PLACE_KEYS.indexOf(b.place) || a.price - b.price);
+  const shopPrice = (g, id) => marketPrice(g, id, B.shopQ);
+  const inShop = (g, id) => ING[id].rar <= shopRarMax(g);
+
+  // ── v0.7.0 가게 확장 (다단계). g.upgrades[id] = 현재 레벨(0부터) ──
+  const UP = Object.fromEntries(D.UPGRADES.map((u) => [u.id, u]));
+  const upLv = (g, id) => { const v = g && g.upgrades && g.upgrades[id]; return typeof v === 'number' ? v : (v ? 1 : 0); };
+  const seatCount = (g) => 4 + 2 * upLv(g, 'tables');
+  const menuSlotCount = (g) => 4 + upLv(g, 'menu');
+  const staffSpec = (g) => D.STAFF[upLv(g, 'staff')] || null;
+  const fridgeRate = (g) => [1, 0.66, 0.5, 0.33][upLv(g, 'fridge')];
+  const stoveZone = (g) => 1 + 0.08 * upLv(g, 'stove');
+  const decorScore = (g) => 0.1 * upLv(g, 'decor');
+  const decorPatience = (g) => 1 + 0.06 * upLv(g, 'decor');
+  // 레벨 lv의 효과 문구
+  function upEffect(id, lv) {
+    const F = B.farm;
+    switch (id) {
+      case 'tables': return `좌석 ${4 + 2 * lv}석`;
+      case 'menu': return `메뉴 ${4 + lv}칸`;
+      case 'sign': return lv ? `손님 +${B.signPer * lv}명` : '간판 없음';
+      case 'decor': return lv ? `반응 점수 +${(0.1 * lv).toFixed(1)} · 인내심 +${6 * lv}%` : '기본 인테리어';
+      case 'stove': return lv ? `판정 범위 +${8 * lv}%` : '기본 화덕';
+      case 'fridge': return lv ? `신선도 하루 -${[1, 0.66, 0.5, 0.33][lv]}` : '냉장고 없음 (하루 -1)';
+      case 'staff': { const st = D.STAFF[lv]; return st ? `숙련 Lv${st.minMastery}+ 요리 · ${st.sec}초${st.perfect ? ` · PERFECT ${Math.round(st.perfect * 100)}%` : ''} · 일급 ${st.wage}G` : '알바 없음'; }
+      default: return `뽑기 ${F.items[id] + F.itemsPerLv * lv}묶음 · 수량 ×${(1 + F.qtyPerLv * lv).toFixed(2)} · 대박 ${Math.round((F.jackpot + F.jackpotPerLv * lv) * 1000) / 10}%${lv >= F.twiceLv ? ' · 하루 2번' : ''}`;
+    }
+  }
+  // 다음 단계 정보: { lv, max, cost, rep, locked(평판 부족), can }
+  function upInfo(g, id) {
+    const u = UP[id], lv = upLv(g, id);
+    if (lv >= u.max) return { id, lv, max: true, now: upEffect(id, lv) };
+    const cost = u.cost[lv], rep = u.rep[lv];
+    const locked = (g.repLv || 1) < rep;
+    return { id, lv, max: false, cost, rep, locked, can: !locked && g.gold >= cost, now: upEffect(id, lv), next: upEffect(id, lv + 1) };
+  }
+  function buyUpgrade(g, id) {
+    const inf = upInfo(g, id);
+    if (inf.max) return { error: 'max', inf };
+    if (inf.locked) return { error: 'rep', inf };
+    if (g.gold < inf.cost) return { error: 'gold', inf };
+    g.gold -= inf.cost;
+    g.upgrades[id] = inf.lv + 1;
+    return { ok: true, inf, lv: inf.lv + 1 };
+  }
   function addInv(g, id, qty, q = 2, mut = null, paid = null) {
     const fresh = ING[id].shelf;
     const unit = paid == null ? marketPrice(g, id, q, mut) : paid;
@@ -477,7 +537,7 @@
   }
   const unitSat = (u) => D.QUALITY_SAT[u.q] * (u.mut === 'golden' ? 2 : 1) * (u.fresh <= 1 ? 0.9 : 1);
   function nightDecay(g) {
-    const rate = g.upgrades && g.upgrades.fridge ? 0.5 : 1;
+    const rate = fridgeRate(g);   // v0.7.0 냉장고 레벨
     const spoiled = [];
     g.inv.forEach((l) => {
       if (ING[l.id].shelf >= 99) return;
@@ -512,6 +572,7 @@
     if (ids.length < 1) return { error: 'count' };
     if (ids.some((id) => !ING[id])) return { error: 'role' };
     const known = g.known || {};
+    const tossed = g.discarded || {};   // v0.7.0 등록하지 않고 버린 변형·논레시피 조합 → 다시 실험해도 재료를 쓰지 않는다
     const exact = D.RECIPES.find((r) => sameSet(r.ings, ids));
     if (exact) return known[exact.id] ? { already: exact.id } : { found: exact.id };
     // 변형: 재료를 모두 담은 레시피 중 가장 큰 것
@@ -521,11 +582,13 @@
       const extras = ids.filter((x) => !base.ings.includes(x));
       const vid = variantId(base.id, extras);
       if (known[vid]) return { already: vid };
+      if (tossed[vid]) return { discarded: vid };
       return { variant: { id: vid, base: base.id, extras, ings: ids, seasons: [] } };
     }
     // 어느 레시피도 아님 → 논레시피로 등록할 수 있고, 가장 가까운 미발견 레시피와 비교한 힌트를 함께 준다
     const nid = `nr~${ids.join('+')}`;
     if (known[nid]) return { already: nid };
+    if (tossed[nid]) return { discarded: nid };
     const avg = Math.max(8, Math.round(ids.reduce((s, id) => s + ING[id].price, 0) * B.nonRecipeMult));
     const out = { nonrecipe: { id: nid, ings: ids, avg } };
     const pool = D.RECIPES.filter((r) => !known[r.id]);
@@ -708,9 +771,17 @@
   // ───────────────────────── v0.3.0 장보기 계획·메뉴별 반응 ─────────────────────────
   // 장보기 계획: 예상 손님 수를 메뉴 수로 나눠 요리마다 목표 그릇 수를 정하고, 창고에 모자란 재료를 계산한다.
   // 반환: { perDish, lines: [{ id, need, have, buy }] }  (buy = 모자란 개수)
+  // v0.7.0 손님 한 팀이 먹는 평균 그릇 수 (1인·2~4인·대형·단체 가중 평균, 평판 레벨이 오르면 일행이 늘어난다)
+  function avgPortions(g) {
+    const lv = g.repLv || 1, f = (0.4 + 0.06 * lv) * (hasRelic(g, 'lantern') ? 1.5 : 1);
+    let w = 0, n = 0;
+    D.PARTIES.forEach((p) => { const pw = p.w * (p.id === 'solo' ? 1 : f); w += pw; n += pw * Math.min(8, (p.min + p.max) / 2); });
+    return n / w;
+  }
+  // 장보기 계획. v0.7.0: 손님 '팀' 수 × 평균 그릇 수로 계산 (일행 손님을 빼먹어 거의 매일 재료가 떨어지던 문제)
   function stockPlan(g, menu, visitors) {
     if (!menu.length) return { perDish: 0, lines: [] };
-    const perDish = Math.ceil((visitors * B.stockBuffer) / menu.length);
+    const perDish = Math.ceil((visitors * avgPortions(g) * B.stockBuffer) / menu.length);
     const need = {};
     menu.forEach((m) => dishIngs(g, m.rid).forEach((id) => { need[id] = (need[id] || 0) + perDish; }));
     const lines = Object.keys(need).map((id) => {
@@ -777,12 +848,17 @@
   // ───────────────────────── v0.4.0 조리 판 수·돌발 손님·한가한 시간 ─────────────────────────
   // 조리 미니게임 판 수: 재료 1~3개 → 1판, 4~6개 → 2판, 7개 이상 → 3판 (조리법이 없으므로 재료가 많을수록 손이 많이 간다).
   // 어떤 미니게임이 나올지는 요리마다 정해져 있다 (같은 요리는 늘 같은 순서)
+  // v0.7.0: 같은 요리라도 만들 때마다 미니게임이 돌아가며 바뀐다(만든 그릇 수 cooked로 순환). 6등급 이상 재료가 든 요리는 1판 더(최대 3판)
   function cookRounds(g, rid) {
     const n = dishIngs(g, rid).length;
-    const rounds = Math.min(3, 1 + Math.floor((n - 1) / 3));
+    const tier = recTier(rid, g);
+    const rounds = Math.min(3, 1 + Math.floor((n - 1) / 3) + (tier >= 4 ? 1 : 0));
     const seed = [...baseId(rid)].reduce((s, ch) => s + ch.charCodeAt(0), 0);
-    return Array.from({ length: rounds }, (_, i) => D.COOK_ORDER[(seed + i) % D.COOK_ORDER.length]);
+    const cooked = (g && g.known && g.known[rid] && g.known[rid].cooked) || 0;
+    return Array.from({ length: rounds }, (_, i) => D.COOK_ORDER[(seed + i + cooked) % D.COOK_ORDER.length]);
   }
+  // 레시피 등급 난이도: 등급(0~9)마다 판정 범위 -3% (최소 ×0.7)
+  const tierZone = (g, rid) => Math.max(0.7, 1 - B.tierZone * recTier(rid, g));
   // 평범한 손님이 돌발 손님이 될지 굴린다. 주차(=난이도)가 오를수록 확률이 오르고 종류가 늘어난다. 반환: 'rude'|'gourmet'|'thief'|null
   function surpriseRoll(g) {
     const week = weekOf(g.day);
@@ -799,6 +875,52 @@
     return gap > B.idleGap ? gap - B.idleGap : 0;
   }
 
+
+  // ───────────────────────── v0.7.0 의뢰 (일일 2개 · 주간 3개) ─────────────────────────
+  // g.quests = { daily: [...], weekly: [...] }, 의뢰 = { id, kind, text, n, prog, done, reward:{ gold, fav, item? } }
+  const questWeek = (g) => Math.min(5, weekOf(g.day)) - 1;
+  // g.lastRev = 어제 매출(팁 포함). 보상·목표가 가게 규모를 따라가게 한다
+  const niceRound = (v) => (v >= 1000 ? Math.round(v / 100) * 100 : v >= 100 ? Math.round(v / 10) * 10 : Math.round(v));
+  function questReward(g, kind) {
+    const R = D.QUESTS.reward[kind], w = Math.min(5, weekOf(g.day));
+    return { gold: Math.max(R.gold + R.goldWeek * w, niceRound((g.lastRev || 0) * (R.rev || 0))), fav: R.fav };
+  }
+  function questTarget(g, def) {
+    const base = def.n[questWeek(g)], sc = def.scale;
+    if (!sc) return base;
+    const byVis = sc.vis ? visitorCount(g).n * sc.vis : 0;
+    const byRev = sc.rev ? (g.lastRev || 0) * sc.rev : 0;
+    return Math.max(base, niceRound(Math.max(byVis, byRev)));
+  }
+  function rollQuests(g, kind) {
+    const known = Object.keys(g.known || {});
+    const hasType = (t) => known.some((rid) => dishType(g, rid) === t);
+    const pool = D.QUESTS[kind].filter((q) => !q.need || hasType(q.need));
+    const k = kind === 'daily' ? 2 : 3, out = [];
+    const left = pool.slice();
+    while (out.length < k && left.length) {
+      const q = left.splice(Math.floor(rand(g) * left.length), 1)[0];
+      const n = questTarget(g, q);
+      out.push({ id: q.id, kind, text: q.text.replace('{n}', n.toLocaleString('ko-KR')), n, prog: 0, done: false, reward: questReward(g, kind) });
+    }
+    g.quests = g.quests || { daily: [], weekly: [] };
+    g.quests[kind] = out;
+    return out;
+  }
+  // 사건 ev(예: 'serve', amt=그릇 수, ctx={type})를 의뢰에 반영. 방금 완료된 의뢰 목록을 돌려준다 (보상은 main.js가 지급)
+  function questEvent(g, ev, amt = 1, ctx = {}) {
+    const done = [];
+    ['daily', 'weekly'].forEach((kind) => ((g.quests && g.quests[kind]) || []).forEach((q) => {
+      if (q.done) return;
+      const def = D.QUESTS[kind].find((x) => x.id === q.id);
+      if (!def || def.ev !== ev) return;
+      if (def.type && ctx.type !== def.type) return;
+      q.prog = Math.min(q.n, q.prog + amt);
+      if (q.prog >= q.n) { q.done = true; done.push(q); }
+    }));
+    return done;
+  }
+
   function loanDue(g) {
     const base = D.LOAN_SCHEDULE[weekOf(g.day) - 1] || 0;
     return base + ((g.loan && g.loan.carry) || 0);
@@ -808,10 +930,11 @@
     ING, REC, RELIC, MKT, Log, LEVELS, clamp, r2,
     rand, rint, pick, wpick, gauss, hasRelic,
     weekOf, weekday, isLoanDay,
-    marketPrice, sellPrice, demandMult, baseId, recOf, isMain, dishType, isNonRecipe, priceBounds, clampPrice, extraCount, variantFactor, dishIngs, unitCost, dishCost, suggestPrice, marketDishCost, basePrice, gradeMult, fairPrice, wtp, buyProb, priceWarnings,
+    avgPortions, marketPrice, sellPrice, demandMult, baseId, recOf, isMain, dishType, isNonRecipe, priceBounds, clampPrice, extraCount, variantFactor, dishIngs, unitCost, dishCost, suggestPrice, marketDishCost, basePrice, gradeMult, fairPrice, wtp, buyProb, priceWarnings,
     tasteTotals, detectCombos, trendDef, trendMatches, ingInTrend, trendPhase, activeTrends, trendHits, trendMult, ingTrendHits, initTrends, rollTrends,
     computeSale, satisfaction, reactionProbs, rollReaction, repLevelOf, repOf, addFav, favNext, favGain, visitorCount, arrivalSchedule,
-    rollQuality, rollSpecial, genRare, genPlace, genFarm, farmPool, farmKinds, PLACE_KEYS, sellLot, addInv, invCount, servingsPossible, takeIngredient, unitSat, nightDecay, driftPrices,
+    rollQuality, rollSpecial, genRare, farmDraw, farmSpec, farmDrawsLeft, farmPool, jackpotPool, farmKinds, PLACE_KEYS, shopStock, shopPrice, shopRarMax, inShop, rareOpen, repReward, sellLot,
+    upLv, upInfo, upEffect, buyUpgrade, seatCount, menuSlotCount, staffSpec, fridgeRate, stoveZone, decorScore, decorPatience, tierZone, rollQuests, questEvent, questReward, questTarget, followerVisitors, addInv, invCount, servingsPossible, takeIngredient, unitSat, nightDecay, driftPrices,
     research, variantId, variantName, rollClue, clueItems, clueCap, rollRecipeGrade, recTier, gradeNo, menuSynergies, dishSynergies, synergyFav, wantMatch, rollWant, rollParty, lootChance, rollLoot, rollTrendDur, masteryLv, enhanceInfo, enhance, orderOptions, chooseOrder, rollEvent, loanDue, feverStep,
     stockPlan, dishAdvice, cookRounds, surpriseRoll, idleSkip,
   };

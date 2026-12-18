@@ -1,4 +1,5 @@
-// VERSION: v0.6.0 — 2026-12-18 — 파밍 장소(밭·목장·바다)·등급 10~1·평판 레벨·손님 규모/호감도 확률·메뉴 시너지·음식 유형·논레시피·희귀 상점 데이터 (v0.5.1 — 강화 밸런스: 골드 공식 BAL.enhanceGold 상수화·완화, 성공 확률 후반 상향 (v0.5.0: 등급 10단계(재료·레시피), 재료 61종·레시피 70여 개, 유행 여러 개(재료 또는 맛 한 가지)·기간제, 숙련 강화 상수
+// VERSION: v0.7.0 — 2026-12-18 — 파밍 하루 1회 뽑기(BAL.farm)·식료품 상점, 다단계 가게 확장(UPGRADES max/cost/rep), 평판 레벨 보상(REP_LEVELS), 일일·주간 의뢰(QUESTS), 손님 수·상환 재조정 · 플레이 테스트 밸런스: 구매 50% 지점 1.25(buyMid)·평판 문턱·상점 등급 해금 분산·팔로워 상한·의뢰 스케일·상환 800/2000/5000/15000/40000
+// v0.6.0 — 2026-12-18 — 파밍 장소(밭·목장·바다)·등급 10~1·평판 레벨·손님 규모/호감도 확률·메뉴 시너지·음식 유형·논레시피·희귀 상점 데이터 (v0.5.1 — 강화 밸런스: 골드 공식 BAL.enhanceGold 상수화·완화, 성공 확률 후반 상향 (v0.5.0: 등급 10단계(재료·레시피), 재료 61종·레시피 70여 개, 유행 여러 개(재료 또는 맛 한 가지)·기간제, 숙련 강화 상수
 // v0.4.0: 조리법·단계 삭제, 재료를 '구성 재료/맛내는 재료'로 나눔, 레시피 재구성(개수 제한 없음), 유행=재료+맛, 돌발 손님 데이터
 // v0.3.0: 레시피를 1·2·3단계(재료 1·2·3개 + 조리법 같은 수)로 재구성, 단계 해금·장보기 여유분 추가
 // v0.1.1: [난이도] 상환 일정 상향, 피버 15초로 단축 (자세한 근거는 CHANGELOG.md)
@@ -410,21 +411,79 @@
     { id: 'flyer', name: '전단지 돌리기', cost: 30, desc: '손님 ×1.1, 평민이 더 많이 온다.', mult: 1.1, boost: { human: 1.6 } },
     { id: 'guild', name: '모험가 길드 게시판', cost: 60, desc: '손님 ×1.15, 모험가·드워프가 더 많이 온다.', mult: 1.15, boost: { adventurer: 2, dwarf: 1.6 } },
     { id: 'bard', name: '음유시인 공연', cost: 90, desc: '손님 ×1.3, 종족 고루.', mult: 1.3 },
-    { id: 'tasting', name: '귀족 시식회', cost: 150, desc: '귀족 ×3. 귀족 평균 만족 4점 이상이면 평판 +0.2, 아니면 -0.2.', mult: 1.05, boost: { noble: 3 } },
+    { id: 'tasting', name: '귀족 시식회', cost: 150, desc: '귀족 ×3. 귀족 평균 반응이 만족(4) 이상이면 호감도 +30, 아니면 -30.', mult: 1.05, boost: { noble: 3 } },
   ];
 
+  // v0.7.0 가게 확장: 한 번 사고 끝나던 것을 여러 단계로. 레벨 n→n+1 비용 cost[n], 필요한 평판 레벨 rep[n]
+  //   효과 계산은 core.upEffect / seatCount / menuSlotCount / staffSpec / farmSpec 에서 한다
   const UPGRADES = [
-    { id: 'seats1', name: '테이블 추가', cost: 300, desc: '좌석 4 → 6' },
-    { id: 'seats2', name: '창가 테라스', cost: 800, desc: '좌석 6 → 8', req: 'seats1' },
-    { id: 'fridge', name: '마법 냉장고', cost: 400, desc: '재료 신선도가 절반 속도로 줄어든다' },
-    { id: 'stove', name: '정령 화덕', cost: 350, desc: '모든 조리 판정 범위 +20%' },
-    { id: 'menu5', name: '메뉴판 확장', cost: 250, desc: '메뉴 4칸 → 5칸' },
-    { id: 'staff', name: '고블린 알바 고용', cost: 150, desc: '숙련도 ★3 이상 요리를 대신 만든다 (GOOD 등급). 일급 25G' },
+    { id: 'tables', name: '테이블', max: 4, cost: [300, 900, 2500, 6000], rep: [1, 3, 5, 7], desc: '좌석이 2석씩 늘어 손님을 더 받는다 (4 → 12석)' },
+    { id: 'menu', name: '메뉴판', max: 4, cost: [250, 800, 2200, 5500], rep: [1, 3, 5, 7], desc: '메뉴 칸이 1칸씩 늘어난다 (4 → 8칸)' },
+    { id: 'sign', name: '간판', max: 5, cost: [250, 800, 2200, 5500, 12000], rep: [1, 3, 5, 7, 9], desc: '눈에 띄어 매일 손님 +2명씩' },
+    { id: 'decor', name: '인테리어', max: 5, cost: [400, 1200, 3000, 7000, 15000], rep: [2, 3, 5, 7, 9], desc: '아늑해져 손님 반응 점수 +0.1, 인내심 +6%씩' },
+    { id: 'stove', name: '정령 화덕', max: 5, cost: [300, 900, 2200, 5000, 10000], rep: [1, 2, 4, 6, 8], desc: '조리 판정 범위 +8%씩' },
+    { id: 'fridge', name: '마법 냉장고', max: 3, cost: [350, 1200, 4000], rep: [1, 4, 7], desc: '재료가 천천히 상한다 (하루 1 → 0.66 → 0.5 → 0.33)' },
+    { id: 'staff', name: '고블린 알바', max: 4, cost: [200, 800, 2400, 6000], rep: [2, 4, 6, 8], desc: '알바가 주문을 대신 만든다. 레벨이 오를수록 더 많은 요리를 더 빨리, 가끔 PERFECT로' },
+    { id: 'farm', name: '밭 개간', max: 4, cost: [250, 800, 2400, 6000], rep: [1, 3, 5, 7], desc: '밭 뽑기 재료 묶음 +1, 수량 +15%, 대박 확률 상승 (3단계부터 하루 2번)' },
+    { id: 'ranch', name: '목장 확장', max: 4, cost: [250, 800, 2400, 6000], rep: [1, 3, 5, 7], desc: '목장 뽑기 재료 묶음 +1, 수량 +15%, 대박 확률 상승 (3단계부터 하루 2번)' },
+    { id: 'sea', name: '어선 정비', max: 4, cost: [250, 800, 2400, 6000], rep: [1, 3, 5, 7], desc: '바다 뽑기 재료 묶음 +1, 수량 +15%, 대박 확률 상승 (3단계부터 하루 2번)' },
   ];
+  // 알바 레벨별 능력: 숙련 minMastery 이상 요리를, sec초 걸려 GOOD(확률 perfect로 PERFECT)로 만든다. wage = 하루 일급
+  const STAFF = [null,
+    { minMastery: 3, sec: 7, perfect: 0, wage: 25 },
+    { minMastery: 2, sec: 5.5, perfect: 0.1, wage: 40 },
+    { minMastery: 1, sec: 4.5, perfect: 0.2, wage: 60 },
+    { minMastery: 0, sec: 3.5, perfect: 0.3, wage: 85 },
+  ];
+
+  // v0.7.0 평판 레벨 보상: 레벨에 처음 닿으면 골드를 받고, 상점 진열이 넓어진다 (shopRar = 식료품 상점에서 파는 최고 등급 id)
+  //   가게 확장 단계도 평판 레벨이 필요하다 (UPGRADES.rep) → 레벨 업마다 새로 열리는 것이 생긴다
+  const REP_LEVELS = [
+    // v0.7.0 (밸런스) 상점 등급 해금을 몇 주에 걸쳐 나눔: 예전 안(Lv3에 7등급·Lv4에 6등급)은 3~6일째에 고급 레시피를 대량으로 팔 수 있어
+    // 35일 자동 플레이에서 11일째 하루 매출 2.8만G까지 치솟았다. 높은 등급 재료는 그 전에도 파밍 뽑기로 조금씩 나온다
+    { lv: 1, gold: 0, shopRar: 1 },
+    { lv: 2, gold: 100, shopRar: 1 },
+    { lv: 3, gold: 150, shopRar: 2 },
+    { lv: 4, gold: 200, shopRar: 2, rare: true },
+    { lv: 5, gold: 300, shopRar: 3 },
+    { lv: 6, gold: 400, shopRar: 3 },
+    { lv: 7, gold: 500, shopRar: 4 },
+    { lv: 8, gold: 650, shopRar: 4 },
+    { lv: 9, gold: 800, shopRar: 4 },
+    { lv: 10, gold: 1000, shopRar: 4 },
+  ];
+
+  // v0.7.0 의뢰: 하루 2개(일일)·한 주 3개(주간). n = 주차별 목표치(1~5주차, 그 뒤는 5주차 값), ev = 진행이 오르는 사건
+  //   type: 이 음식 유형을 팔 때만 / need: 이 유형의 레시피를 알아야 나온다
+  const QUESTS = {
+    daily: [
+      // scale: 가게가 커져도 의뢰가 시시해지지 않게 목표를 키운다 → n = max(표의 값, 오늘 예상 손님 팀 수 × vis, 어제 매출 × rev)
+      { id: 'serve', text: '요리 {n}그릇 팔기', ev: 'serve', n: [8, 12, 16, 20, 24], scale: { vis: 0.7 } },
+      { id: 'perfect', text: 'PERFECT {n}번', ev: 'perfect', n: [4, 6, 8, 10, 12], scale: { vis: 0.35 } },
+      { id: 'happy', text: '만족 이상 반응 {n}번', ev: 'happy', n: [5, 8, 11, 14, 17], scale: { vis: 0.45 } },
+      { id: 'side', text: '사이드 {n}그릇 팔기', ev: 'serve', type: 'side', need: 'side', n: [3, 4, 5, 6, 8], scale: { vis: 0.15 } },
+      { id: 'drink', text: '마실것 {n}잔 팔기', ev: 'serve', type: 'drink', need: 'drink', n: [3, 4, 5, 6, 8], scale: { vis: 0.15 } },
+      { id: 'trend', text: '유행에 걸린 요리 {n}그릇 팔기', ev: 'trend', n: [3, 5, 7, 9, 11], scale: { vis: 0.2 } },
+      { id: 'party', text: '2인 이상 손님 {n}팀 대접', ev: 'party', n: [1, 2, 2, 3, 3], scale: { vis: 0.12 } },
+      { id: 'earn', text: '오늘 {n}G 벌기', ev: 'earn', n: [500, 900, 1400, 2000, 2800], scale: { rev: 1.0 } },
+    ],
+    weekly: [
+      { id: 'discover', text: '새 레시피 {n}개 발견', ev: 'discover', n: [2, 3, 3, 4, 4] },
+      { id: 'ecstatic', text: '매우 만족 {n}번', ev: 'ecstatic', n: [10, 18, 26, 34, 42], scale: { vis: 1.0 } },
+      { id: 'enhance', text: '숙련 강화 성공 {n}번', ev: 'enhance', n: [2, 3, 4, 5, 6] },
+      { id: 'wearn', text: '이번 주 {n}G 벌기', ev: 'earn', n: [3500, 7000, 11000, 16000, 22000], scale: { rev: 6 } },
+      { id: 'wserve', text: '이번 주 {n}그릇 팔기', ev: 'serve', n: [60, 100, 140, 180, 220], scale: { vis: 4.5 } },
+      { id: 'rare', text: '6등급 이상 재료가 든 요리 {n}그릇 팔기', ev: 'rare', n: [3, 8, 15, 22, 30], scale: { vis: 1.2 } },
+      { id: 'jackpot', text: '파밍 뽑기 {n}번', ev: 'farm', n: [12, 15, 18, 20, 21] },
+    ],
+    // 보상: 일일 = 골드 max(gold + week × goldWeek, 어제 매출 × rev) + 호감도 fav / 주간 = 같은 식 + 5등급 이상 재료 1개
+    // v0.7.0 플레이 테스트: 고정 보상(100~260G)은 2주차부터 하루 매출의 1~2%라 아무 의미가 없어서, 어제 매출에 비례하는 하한을 둠
+    reward: { daily: { gold: 60, goldWeek: 40, fav: 4, rev: 0.06 }, weekly: { gold: 250, goldWeek: 200, fav: 15, rev: 0.3 } },
+  };
 
   // 밤에 굴리는 다음 날 이벤트. type: good / bad / neutral / choice
   const EVENTS = [
-    { id: 'merchant', type: 'good', w: 10, title: '떠돌이 상인 방문', text: '내일 희귀 상점에 5등급 이상 재료 하나가 반값으로 더 나온다.' },
+    { id: 'merchant', type: 'good', w: 10, title: '떠돌이 상인 방문', text: '내일 희귀 상점에 5등급 이상 재료 하나가 반값으로 더 나온다. (희귀 상점이 아직 안 열렸어도 이 물건은 살 수 있다)' },
     { id: 'festival', type: 'good', w: 8, title: '마을 수확제', text: '내일 손님 ×1.4' },
     { id: 'krakenflood', type: 'good', w: 7, title: '크라켄 대량 출몰', text: '해산물 시세 -50% (2일)', priceCat: { sea: 0.5 }, days: 2 },
     { id: 'meteor', type: 'good', w: 6, title: '유성우', text: '창고 앞에 별빛을 머금은 재료가 떨어졌다!' },
@@ -471,7 +530,9 @@
   // v0.1.1 [난이도 변경] 300/500/800/1200/1700 → 800/1500/2400/3600/5000
   //   근거: 자동 조리 8일 시뮬레이션에서 평균 실력(PERFECT 25%)도 300G 상환 후 1,417G가 남아 긴장감이 없었음.
   //   800G 상환 후에는 917G가 남고, 같은 방식으로는 2주차 1,500G를 못 갚는다 → 연구·홍보·확장이 필요.
-  const LOAN_SCHEDULE = [800, 1500, 2400, 3600, 5000];
+  // v0.7.0 (위험·밸런스 변경): 800/1500/2400/3600/5000 → 800/2000/5000/15000/40000. 35일 자동 플레이에서 2주차부터 빚이 부담이 안 되던 문제
+  // (처음 하는 플레이어 흉내 봇도 28일째 상환 직전 약 9.9만G, 35일째 약 24만G를 갖고 있었다)
+  const LOAN_SCHEDULE = [800, 2000, 5000, 15000, 40000];
 
   const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -481,7 +542,7 @@
     startRep: 2.5,
     baseVisitors: 8,
     // 설계 문서는 첫날 ×2.5였지만, 150초 장사에서는 손님이 너무 몰려 ×2.0으로 낮춤
-    openingBuff: [2.0, 1.7, 1.4, 1.2],
+    openingBuff: [1.5, 1.35, 1.2, 1.1],   // v0.7.0: 기본 손님이 늘어 2.0/1.7/1.4/1.2 → 1.5/1.35/1.2/1.1 (5일째 손님 절벽 완화)
     serviceSeconds: 150,      // 11:00 ~ 21:00 를 150초로 압축
     openHour: 11, closeHour: 21,
     basePatience: 30,         // 초
@@ -489,15 +550,13 @@
     eatSeconds: 3.2,
     feverSeconds: 15, feverNeed: 5, feverMult: 2,   // v0.1.1: 20초 → 15초. 게이지는 PERFECT +1 / GOOD 유지 / MISS 초기화 (main.js onGrade)
     basicMargin: 1.3,         // 기본 제안가 = 원가 × 1.3
-    seats: 4, menuSlots: 4, relicSlots: 5,
-    marketSpecialSlots: 8,
-    rerollBase: 10, rerollStep: 10,
+    relicSlots: 5,   // v0.7.0: seats·menuSlots·marketSpecialSlots·reroll*·staffWage·staffCookSeconds 삭제 (좌석·메뉴·알바는 UPGRADES/STAFF 단계로, 희귀 상점 새로고침 없음)
     relicRerollBase: 15, relicRerollStep: 10,
     mutationChance: 0.02,
     eventChance: 0.7,
-    staffWage: 25, staffCookSeconds: 7,
     patentDays: 7, patentMult: 1.3,
     // v0.3.0
+    buyMid: 1.25,                 // v0.7.0 구매 확률 50% 지점 = 지불 의향 × 1.25 (이전 1.1, 위험 아님·밸런스)
     stockBuffer: 1.1,             // 장보기 계획: 예상 손님 × 1.1 을 메뉴 수로 나눈 만큼 요리별로 준비
     startGift: [['potato', 10]],  // 개업 선물 (시작 메뉴 '구운 땅굴감자' 재료)
     // v0.5.0
@@ -517,17 +576,19 @@
     variantSatPenalty: 0.5,       // 레시피에 없는 재료 1개당 만족도 -0.5
     surpriseChance: [0.04, 0.08, 0.12, 0.16, 0.2],   // 주차별 평범한 손님이 돌발 손님일 확률 (난이도)
     thiefRunSeconds: 3.5,         // 먹튀가 도망쳐 문에 닿기까지 잡을 수 있는 시간
-    // v0.6.0 파밍(밭·목장·바다): 하루 진열을 장소별로 뽑는다. 장소마다 '종류'(채소·고기·해산물…)가 최소 1개씩은 나온다
-    farmSlots: { farm: 9, ranch: 6, sea: 5 },        // 장소별 하루 진열 칸 수
-    farmWeight: [10, 6, 4, 2.5, 1.5],                // 10~6등급(id 0~4) 뽑힐 가중치. 5~1등급은 희귀 상점
-    farmQty: [[12, 24], [8, 14], [5, 9], [3, 6], [2, 4]],   // 10~6등급 재료의 진열 수량
-    farmReroll: { base: 10, step: 8 },               // 장소별 다시 뽑기 비용
-    // 희귀 상점(5~1등급): 유행 수요에 따라 시세가 달라진다
+    // v0.7.0 파밍 = 장소마다 하루 1회 무료 뽑기 (v0.6.0의 '진열 다시 뽑기'는 삭제). 뽑힌 재료는 바로 창고로 간다.
+    //   items = 뽑기 1회에 나오는 재료 묶음 수(장소 Lv0), 장소의 종류(채소·고기·해산물…)마다 최소 1묶음은 반드시 나온다
+    //   weight/qty = 10~6등급(id 0~4) 가중치·묶음 수량, jackpot = 묶음마다 그 장소의 5~1등급 재료가 나올 확률(대박)
+    farm: { items: { farm: 5, ranch: 4, sea: 4 }, itemsPerLv: 1, weight: [10, 6, 4, 2.5, 1.5], qty: [[4, 8], [3, 6], [2, 4], [2, 3], [1, 2]], qtyPerLv: 0.15, jackpot: 0.03, jackpotPerLv: 0.015, twiceLv: 3, menuBoost: 4 },
+    // v0.7.0 식료품 상점: 평판 레벨이 연 등급(REP_LEVELS.shopRar)까지의 10~6등급 재료를 수량 제한 없이 판다 (★3 기준가)
+    shopQ: 3,
+    // 희귀 상점(5~1등급, 평판 Lv4부터 = REP_LEVELS의 rare): 유행 수요에 따라 시세가 달라진다
     rareSlots: 8, rareMinRar: 5,
     demand: { 태동: 1.1, 유행: 1.3, 과열: 1.5, idle: 0.97 },   // 유행에 걸린 재료는 시세 ×, 안 걸린 재료는 ×0.97
     sellRate: 0.5,                                  // 재료를 상점에 팔 때 시세의 50%
     // v0.6.0 평판 레벨: 호감도를 쌓으면 레벨이 오른다 (내려가지 않음). 평판 별점(rep)은 레벨에서 정해진다
-    favLevels: [0, 30, 80, 150, 250, 400, 600, 900, 1300, 1800],   // 레벨 n에 필요한 누적 호감도 (index = n-1)
+    // v0.7.0 (밸런스): [0,30,80,150,250,400,600,900,1300,1800] → 아래. 35일 자동 플레이에서 17일째 Lv10이 되던 문제. 목표: Lv3 ≈ 4일, Lv5 ≈ 10일, Lv7 ≈ 17일, Lv10 ≈ 30일 이후
+    favLevels: [0, 40, 130, 380, 750, 1300, 2200, 3300, 5000, 7500],   // 레벨 n에 필요한 누적 호감도 (index = n-1)
     repMin: 2.5, repMax: 5,                          // 평판 별점: Lv1 = 2.5 → Lv10 = 5.0
     // v0.6.0 손님 호감도(반응) 5단계: 점수(1~5)를 중심으로 한 종 모양 확률로 굴린다
     reactSigma: 0.8,
@@ -543,6 +604,11 @@
     // v0.6.0 유행 기간: 짧게 끝날 수도 길게 갈 수도 있다
     trendDurW: [[1, 22], [2, 24], [3, 20], [4, 14], [5, 12], [6, 8]],   // [일수, 가중치]
     trendFade: 0.08,                                 // 유행이 예정보다 일찍 식을 확률(하루마다)
+    // v0.7.0 손님 수 = (visitBase + visitPerLv × (평판Lv-1) + 팔로워 손님(√ 체감, 상한) + 간판 2×Lv) × 배율
+    //   v0.6.0은 8 + 팔로워/50 에 평판 배율(0.6+0.2×평판)이라 신장개업이 끝나면 하루 8~13명 → 장사가 텅 비었다
+    // followerK·followerCap: 팔로워 손님 = min(cap, floor(√팔로워 × k)). v0.7.0 이전엔 팔로워 40명당 +1명(상한 없음)이라 10일째 손님이 60팀까지 불어났다
+    visitBase: 11, visitPerLv: 1.5, followerK: 0.4, followerCap: 12, signPer: 2,
+    tierZone: 0.03,                                  // 레시피 등급(0~9)마다 조리 판정 범위 -3% (귀한 요리는 손이 더 간다)
   };
 
 
@@ -629,7 +695,7 @@
   return {
     RARITY, PLACES, CATS, ELEMENTS, TASTES, QUALITY_PRICE, QUALITY_SAT, QUALITY_WEIGHTS,
     INGREDIENTS, COOK, COOK_ORDER, GRADES, RECIPES, RECIPE_GRADES, GOOD_PAIRS, BAD_PAIRS, COMBOS,
-    SPECIES, SPECIALS, SURPRISES, BOSSES, RELICS, MARKETING, UPGRADES, EVENTS, TRENDS, TREND_PHASES,
+    SPECIES, SPECIALS, SURPRISES, BOSSES, RELICS, MARKETING, UPGRADES, STAFF, REP_LEVELS, QUESTS, EVENTS, TRENDS, TREND_PHASES,
     TITLES, LOAN_SCHEDULE, WEEKDAYS, BAL,
     DISH_TYPES, NR_DISH, SYNERGIES, PARTIES, REACTIONS, GOURMET_WANTS,
   };

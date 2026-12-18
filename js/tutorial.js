@@ -1,4 +1,5 @@
-// VERSION: v0.6.0 — 2026-12-18 — 연구 안내에 논레시피·단서 50% 미만 반영 (v0.4.0 — 연구 안내를 '구성 재료+맛내는 재료·단서' 방식으로 수정
+// VERSION: v0.7.0 — 2026-12-18 — 장보기 단계를 '파밍 뽑기(하루 1회 무료) → 상점에서 필요한 만큼 사기' 두 단계로 나눔, 끝 인사에 의뢰·평판 레벨 안내
+// v0.6.0 — 2026-12-18 — 연구 안내에 논레시피·단서 50% 미만 반영 (v0.4.0 — 연구 안내를 '구성 재료+맛내는 재료·단서' 방식으로 수정
 // v0.3.0: 새 흐름에 맞춰 문구·강조 대상 수정 (필요한 만큼 사기, 재료+조리법 연구, 가게 닫기, 메뉴별 반응)
 // v0.2.0: 첫 플레이 안내 튜토리얼 (단계별 강조·대화창·건너뛰기·장사 중 일시정지)
 // 연구/학습용 프로토타입의 일부. 게임 상태는 건드리지 않고, main.js가 넘겨준 api로 읽기·탭 전환만 한다.
@@ -20,10 +21,14 @@
       text: () => '어서 와요, 새 주인님! 저는 이 식당을 지키는 수호묘 치즈예요. 처음엔 메뉴 하나(구운 땅굴감자)로 시작해요. 하루는 아침 준비 → 장사 → 밤 정산 순서로 흘러가요.' },
     { id: 'hud', phase: 'prep', next: true, target: () => q('#hud .hud-stats'),
       text: (api) => `위쪽 표시줄이에요. 금화, 평판 레벨(손님 호감도가 쌓이면 올라요), 이번 주에 갚을 빚이 보여요. 7일째 밤까지 ${api.loanText()}를 모아야 해요! 소리·기록은 [설정]에 있어요.` },
+    { id: 'farm', phase: 'prep', target: () => q('.farm-grid'),
+      enter: (api) => api.setTab('market'),
+      until: (G, mark, api) => api.farmDraws() >= 3,
+      text: (api) => `먼저 재료 모으기! 밭·목장·바다에서 하루에 한 번씩 무료로 뽑기를 할 수 있어요. 뽑은 재료는 바로 창고로 가요. 세 곳 모두 [오늘의 뽑기]를 눌러 보세요.` },
     { id: 'buy', phase: 'prep', target: () => q('.need-box'),
-      enter: (api, mark, G) => { api.setTab('market'); mark.spent = G.ds.spent; },
-      until: (G, mark) => G.ds.spent > (mark.spent || 0),
-      text: () => '먼저 장보기! 밭·목장·바다에서 오늘 재료가 뽑혀 나와요. 여기엔 오늘 메뉴에 필요한 재료만 모았어요. 개업 선물 감자로는 손님을 다 받기 어려우니 [필요한 만큼 사기]를 눌러 보세요.' },
+      enter: (api, mark, G) => { api.setTab('shop'); mark.spent = G.ds.spent; },
+      until: (G, mark, api) => G.ds.spent > (mark.spent || 0) || api.needBuy() === 0,
+      text: () => '뽑기로 모자란 재료는 [상점]에서 사요. 여기엔 오늘 메뉴에 필요한 재료만 모았어요. [필요한 만큼 사기]를 눌러 보세요. 상점은 평판 레벨이 오를수록 더 좋은 재료를 팔아요.' },
     { id: 'menuTab', phase: 'prep', target: () => q('[data-act=tab][data-id=menu]'),
       until: (G, mark, api) => api.tab() === 'menu',
       text: () => '잘했어요! 이번엔 [메뉴판] 탭을 눌러 보세요.' },
@@ -55,11 +60,11 @@
       until: (G) => G.phase === 'prep' && G.day >= 2,
       text: () => '[잠자리에 들기]를 누르면 자동 저장되고 다음 날 아침이 와요.' },
     { id: 'end', phase: 'prep', next: true,
-      text: (api) => `튜토리얼 끝! 맨 위 [어제 손님 반응]을 보고 가격을 고쳐 보세요. 7일째 밤 빚 상환(${api.loanText()})을 잊지 말고, 연구로 메뉴를 늘려 가요. 상점·홍보 탭도 오늘부터 열렸어요. 화이팅이에요, 주인님!` },
+      text: (api) => `튜토리얼 끝! 매일 아침 파밍 뽑기 세 번을 잊지 마세요. 위쪽 [의뢰]를 깨면 바로 보상을 받고, 평판 레벨이 오르면 상점 재료·가게 확장이 새로 열려요. [메뉴판] 맨 위 어제 손님 반응을 보고 가격을 고치고, 7일째 밤 빚 상환(${api.loanText()})도 잊지 말아요. 오늘부터 강화·가게 탭도 열렸어요. 화이팅이에요, 주인님!` },
   ];
 
   function create(api) {
-    // api: { G(), tab(), setTab(id), loanText(), face(), log, onDone(reason), reduced }
+    // api: { G(), tab(), setTab(id), loanText(), needBuy(), farmDraws(), face(), log, onDone(reason), reduced }
     const root = q('#tut'), spot = root.querySelector('.tut-spot'), box = root.querySelector('.tut-box');
     const elText = box.querySelector('.tut-text'), elStep = box.querySelector('.tut-step'), elPause = box.querySelector('.tut-pause');
     const elNext = box.querySelector('[data-act=tutNext]');

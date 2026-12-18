@@ -1,4 +1,5 @@
-/* VERSION: v0.3.0 — 2026-12-18 — 시장 '필요한 재료' 상자, 접히는 칸, 어제 반응 띠·메뉴별 반응, 연구(재료+조리법) 칸, 가게 닫기·남은 그릇
+/* VERSION: v0.7.0 — 2026-12-18 — 파밍 뽑기 카드·결과 연출, 상점 하위 탭, 의뢰 패널, 다단계 확장 카드, 탭 줄바꿈·알림 칩 압축
+   v0.3.0 — 2026-12-18 — 시장 '필요한 재료' 상자, 접히는 칸, 어제 반응 띠·메뉴별 반응, 연구(재료+조리법) 칸, 가게 닫기·남은 그릇
    v0.2.0: 튜토리얼 대화창·강조 테두리, 새 게임 창 체크 상자
    v0.1.1: 토스트 위치(넓은 화면은 시스템 창으로 대체), 좁은 화면 HUD·탭 정리, 결산 통계 3열
    v0.1.0: 나무 판자·양피지 픽셀 UI (밝은/어두운 테마 모두 같은 게임 팔레트) */
@@ -610,3 +611,68 @@ input[type=number] { width: 92px; }
 .rename { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
 .rename input { flex: 1; min-width: 120px; padding: 4px 6px; border: 2px solid #8a7a5a; border-radius: 6px; font: inherit; }
 .card.item small b.hot-line, .hot-line { color: #b86a00; }
+
+/* ── v0.7.0: 파밍 뽑기 · 상점 하위 탭 · 의뢰 · 다단계 확장 ── */
+/* 준비 화면 머리: 알림은 한 줄 칩으로 줄이고, 탭은 넓은 화면에서도 줄바꿈 (7개 탭이 잘리던 문제) */
+.prep-head .notes { gap: 4px; }
+.prep-head .note { font-size: 13px; padding: 2px 6px; border-width: 2px; }
+.prep-head .note small { font-size: 11px; }
+.tabs { flex-wrap: wrap; row-gap: 0; }
+.farm-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); margin-top: 8px; }
+.card.farm { display: grid; gap: 8px; align-content: start; }
+.card.farm.pl-box-farm { background: #f0f8e0; border-color: #7aa84a; }
+.card.farm.pl-box-ranch { background: #fbf0e0; border-color: #c08a4a; }
+.card.farm.pl-box-sea { background: #e4f2fb; border-color: #5a9ac8; }
+.farm-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.farm-head .place { font-size: 15px; }
+.farm-head small { flex-basis: 100%; }
+.farm-go { width: 100%; min-height: 52px; font-size: 16px; }
+.farm-go[disabled] { opacity: .6; cursor: default; }
+.farm-last { display: flex; flex-wrap: wrap; gap: 4px; }
+.fl { line-height: 0; }
+.fl.jackpot { outline: 3px solid #ffd23c; box-shadow: 0 0 8px 2px rgba(255,170,30,.8); }
+.draw-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); margin: 4px 0 10px; }
+.draw-card { display: grid; justify-items: center; gap: 4px; padding: 8px 4px; text-align: center; background: var(--card); border: 3px solid var(--wood);
+  animation: drawpop .42s steps(5) both; animation-delay: calc(var(--i, 0) * 140ms); }
+.draw-card b { font-size: 14px; line-height: 1.2; }
+.draw-card small { font-size: 12px; }
+.draw-card.jackpot { background: #fff2b0; border-color: #c8a000; box-shadow: 0 0 0 3px #ffd23c, 0 0 14px 4px rgba(255,170,30,.8); }
+.draw-card.jackpot em { font-style: normal; font-weight: 700; color: #c0400a; }
+.draw-grid.still .draw-card { animation: none; }
+@keyframes drawpop { 0% { opacity: 0; transform: translateY(10px) scale(.6); } 70% { opacity: 1; transform: translateY(-2px) scale(1.08); } 100% { opacity: 1; transform: none; } }
+.subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.subtabs .btn.on { background: var(--card); box-shadow: inset 0 0 0 3px var(--gold); font-weight: 700; }
+/* 의뢰 패널 */
+.quests { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.quests li { display: grid; grid-template-columns: auto minmax(0, 1fr) 90px auto auto; gap: 4px 8px; align-items: center; font-size: 14px; padding: 3px 6px; background: var(--card); border: 2px solid #d8b07a; }
+.quests li.done { background: #e8f8d8; border-color: #6aa83a; }
+.quests li.done .qt { text-decoration: line-through; color: var(--ink2); }
+.qk { font-size: 11px; font-weight: 700; padding: 0 5px; line-height: 16px; color: #fff; border: 2px solid rgba(58,36,22,.6); white-space: nowrap; }
+.qk-daily { background: #5a9a3a; } .qk-weekly { background: #8a4ac0; }
+.qbar { display: block; height: 10px; background: #e8dcc0; border: 2px solid #8a6a3a; }
+.qbar i { display: block; height: 100%; background: #f2c94c; max-width: 100%; }
+.quests li.done .qbar i { background: #6aa83a; }
+.qr { color: #8a5a00; font-weight: 700; white-space: nowrap; }
+/* 다단계 가게 확장 */
+.grid.ups { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+.card.up { display: grid; gap: 4px; align-content: start; }
+.up-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; }
+.up-head .pips { margin: 0; }
+.up-eff { font-size: 14px; margin: 2px 0 4px; }
+.card.up .btn { justify-self: start; }
+/* 메뉴판 레시피 버튼 · 연구 단서의 장소 표시 · 밤 다음 레벨 안내 */
+.rec-btns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.card.recipe .rec-btns .btn { grid-column: auto; }
+.clue-q.pl-farm { border-color: #7aa84a; color: #3a5a1a; background: #f0f8e0; }
+.clue-q.pl-ranch { border-color: #c08a4a; color: #6a4018; background: #fbf0e0; }
+.clue-q.pl-sea { border-color: #5a9ac8; color: #1a4a72; background: #e4f2fb; }
+.next-lv { margin: 8px 0 0; padding: 6px 8px; background: #fff6d0; border: 2px dashed #d8a020; font-size: 14px; }
+@media (max-width: 600px) {
+  .quests li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .quests li .qbar { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .draw-card { animation: none; } }
+/* v0.7.0 탭 7개가 한 줄에 들어가게 (넓은 화면 기준 패널 폭 ~480px) */
+.tabs { gap: 3px; }
+.tab { padding: 6px 9px; font-size: 14px; }
+.tab.on { padding-bottom: 10px; }
