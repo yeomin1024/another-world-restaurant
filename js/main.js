@@ -931,7 +931,7 @@
       if (id === 'rain') { tm.visitMult = 0.75; tm.soupBonus = 1.3; }
       if (id === 'rival') tm.visitMult = 0.8;
       if (id === 'suspicious') tm.choice = 'tear';
-      if (id === 'meteor') { const sp = C.rollSpecial(G, { minRar: 2 }); C.addInv(G, sp.id, 1, sp.q, sp.mut, 0); tm.gift = sp.id; }
+      if (id === 'meteor') { const sp = C.rollSpecial(G, { minRar: 4 }); C.addInv(G, sp.id, 1, sp.q, sp.mut, 0); tm.gift = sp.id; }
       if (id === 'slimeraid') {
         let eaten = 0;
         G.inv.forEach((l) => { if (['veg', 'fruit'].includes(ING[l.id].cat)) { const n = Math.ceil(l.qty * 0.3); l.qty -= n; eaten += n; } });
