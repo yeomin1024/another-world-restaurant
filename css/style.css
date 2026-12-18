@@ -583,3 +583,30 @@ input[type=number] { width: 92px; }
 .pip.on { background: #f2c94c; border-color: #b8862a; }
 .enh-cost { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0; font-size: 13px; }
 .enh-chance { margin: 4px 0; } .enh-msg { margin: 6px 0 0; font-weight: 700; }
+
+
+/* ── v0.6.0: 파밍 장소 · 음식 유형 · 반응 확률 · 시너지 · 평판 레벨 ── */
+.place { display: inline-block; padding: 0 6px; border: 2px solid; border-radius: 6px; font-size: .78em; font-weight: 700; }
+.place.pl-farm, .tr.place.pl-farm { background: #dff0c4; border-color: #7aa84a; color: #3a5a1a; }
+.place.pl-ranch, .tr.place.pl-ranch { background: #f8e0c0; border-color: #c08a4a; color: #6a4018; }
+.place.pl-sea, .tr.place.pl-sea { background: #cfe8f8; border-color: #5a9ac8; color: #1a4a72; }
+.tr.place.hot { box-shadow: 0 0 0 2px #ffd23c; }
+.dtype { display: inline-block; padding: 0 6px; border-radius: 6px; font-size: .75em; font-weight: 700; border: 2px solid; }
+.dtype.dt-main { background: #f4d8c8; border-color: #b0603a; color: #6a2a10; }
+.dtype.dt-side { background: #e8f0c8; border-color: #8aa03a; color: #4a5a10; }
+.dtype.dt-drink { background: #d8ecf8; border-color: #4a8ac0; color: #1a4a78; }
+.menu-tags { display: flex; gap: 4px; flex-wrap: wrap; margin: 2px 0 4px; }
+.react { margin: 4px 0 2px; display: grid; gap: 2px; }
+.rb-title { font-size: .78em; color: #6a5a40; }
+.rb-bars { display: flex; height: 16px; border: 2px solid #5a4630; border-radius: 6px; overflow: hidden; background: #fff; }
+.rb-bars i { display: block; min-width: 2px; text-align: center; font-style: normal; font-size: .68em; color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.45); line-height: 12px; }
+.rb-bars b { font-weight: 700; }
+.rb-legend { display: flex; justify-content: space-between; font-size: .62em; }
+.rb-legend em { font-style: normal; font-weight: 700; }
+.syn-line { margin: 2px 0; } .badge.syn { background: #fff0b8; border-color: #d8a020; color: #6a4a00; }
+.syn-list { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 3px; font-size: .86em; }
+.syn-list li { padding: 3px 6px; border: 2px dashed #c8b894; border-radius: 6px; opacity: .72; }
+.syn-list li.on { opacity: 1; border-style: solid; background: #fff6d0; border-color: #d8a020; }
+.rename { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.rename input { flex: 1; min-width: 120px; padding: 4px 6px; border: 2px solid #8a7a5a; border-radius: 6px; font: inherit; }
+.card.item small b.hot-line, .hot-line { color: #b86a00; }

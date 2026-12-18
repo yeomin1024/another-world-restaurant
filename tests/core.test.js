@@ -1,4 +1,4 @@
-// VERSION: v0.5.1 — 2026-12-18 — 강화 밸런스 테스트(기대 비용 곡선) 추가 (v0.5.0: 유행 여러 개·교체, 등급 10단계, 숙련 강화 테스트 추가
+// VERSION: v0.6.0 — 2026-12-18 — 파밍·평판 레벨·반응 확률·가격 범위·시너지·손님 규모·논레시피·유행 가변 기간 테스트 (v0.5.1 — 강화 밸런스 테스트(기대 비용 곡선) 추가 (v0.5.0: 유행 여러 개·교체, 등급 10단계, 숙련 강화 테스트 추가
 // v0.4.0: 구성 재료+맛내는 재료 연구·변형 레시피·단서·재료+맛 유행·돌발 손님·한가한 시간 테스트. 실행: node --test tests/core.test.js
 // v0.3.0: 단계형 레시피·장보기 계획·메뉴별 반응 테스트
 // v0.2.0: 튜토리얼 단계 정의 점검 추가
@@ -54,14 +54,18 @@ test('신장개업 손님 배율은 날이 갈수록 줄어든다', () => {
   assert.equal(C.visitorCount({ ...g, day: 5 }).parts.open, 1);
 });
 
-test('족보 판정: 바다와 대지, 화끈한 한 접시, 빛과 어둠, 괴식', () => {
+test('족보 판정: 바다와 대지, 화끈한 한 접시, 단짠단짠, 괴식 (v0.6.0: 원소 족보 삭제)', () => {
   assert.ok(C.detectCombos(['boar', 'salmon', 'potato']).combos.includes('surfturf'));
   assert.ok(C.detectCombos(['boar', 'pepper', 'onion']).combos.includes('spicy'));
-  assert.ok(C.detectCombos(['mushroom', 'milk', 'onion']).combos.includes('lightdark'));
   assert.ok(C.detectCombos(['slime', 'pepper', 'boar']).combos.includes('weird'));
   assert.deepEqual(C.detectCombos(['flour', 'herb', 'salt']).combos, []);
-  // 사과 파이에 소금을 더하면 단짠단짠
   assert.ok(C.detectCombos(['apple', 'sugar', 'salt']).combos.includes('sweetsalty'));
+  ['elem4', 'elem5', 'lightdark'].forEach((k) => assert.equal(D.COMBOS[k], undefined, `${k}: 원소 구분과 함께 삭제`));
+  assert.ok(!C.detectCombos(['mushroom', 'milk', 'onion']).combos.includes('lightdark'));
+  // 맛 추가 아이템: 모든 요리의 해당 맛 합계에 더해진다
+  const g = newState(); g.relics = ['jarSpicy'];
+  assert.equal(C.tasteTotals(['potato'], g).spicy, 1);
+  assert.ok(!C.detectCombos(['boar', 'onion'], newState()).combos.includes('spicy'));
 });
 
 test('기본 레시피에는 나쁜 궁합이 없다', () => {
@@ -87,134 +91,152 @@ test('보스 "미각을 잃은 왕"은 족보를 무시한다', () => {
   assert.ok(normal.total > king.total);
 });
 
-test('v0.4.0 레시피 데이터: 조리법·단계 없음, 구성/맛내는 재료 역할 구분, 조합 중복 없음, 시작 레시피 1개', () => {
+test('v0.6.0 레시피 데이터: 재료만으로 조합(맛내기 삭제), 조합 중복 없음, 음식 유형 3종, 시작 레시피 1개', () => {
   const keys = new Set();
   D.RECIPES.forEach((r) => {
     assert.equal(r.steps, undefined, `${r.id}: 조리법 삭제`);
+    assert.equal(r.seasons, undefined, `${r.id}: 맛내기 구분 삭제`);
     assert.ok(r.ings.length >= 1, r.id);
-    r.ings.forEach((id) => assert.notEqual(C.ING[id].role, 'season', `${r.id}: ings는 구성 재료`));
-    (r.seasons || []).forEach((id) => assert.equal(C.ING[id].role, 'season', `${r.id}: seasons는 맛내는 재료`));
-    const k = [...r.ings].sort().join() + '|' + [...(r.seasons || [])].sort().join();
+    assert.ok(['main', 'side', 'drink'].includes(r.type), `${r.id}: 음식 유형`);
+    const k = [...r.ings].sort().join();
     assert.ok(!keys.has(k), `${r.id}: 같은 조합이 이미 있음`);
     keys.add(k);
   });
+  D.INGREDIENTS.forEach((i) => { assert.equal(i.role, undefined, `${i.id}: 구성/맛내기 구분 삭제`); assert.ok(['farm', 'ranch', 'sea'].includes(i.place), `${i.id}: 파밍 장소`); });
   assert.deepEqual(D.RECIPES.filter((r) => r.start).map((r) => r.id), ['bakedpotato']);
-  assert.equal(D.TECH, undefined);
-  // 구성 재료에는 맛이 없는 것도, 있는 것도 있다
-  const mains = D.INGREDIENTS.filter((i) => i.role !== 'season');
-  assert.ok(mains.some((i) => Object.keys(i.t).length === 0) && mains.some((i) => Object.keys(i.t).length > 0));
-  assert.ok(D.INGREDIENTS.filter((i) => i.role === 'season' && i.rar === 0).length >= 4, '기본 맛내는 재료');
+  ['main', 'side', 'drink'].forEach((t) => assert.ok(D.RECIPES.filter((r) => r.type === t).length >= 10, `${t} 레시피가 충분`));
+  // 맛이 없는 재료도, 있는 재료도 있다
+  assert.ok(D.INGREDIENTS.some((i) => Object.keys(i.t).length === 0) && D.INGREDIENTS.some((i) => Object.keys(i.t).length > 0));
+  // 3곳 모두 10~6등급(id 0~4) 재료가 있고, 종류가 둘 이상이다
+  C.PLACE_KEYS.forEach((pl) => { const pool = C.farmPool(pl); assert.ok(pool.length >= 6, pl); assert.ok(new Set(pool.map((i) => i.cat)).size >= 2, `${pl}: 종류가 여럿`); });
+  // 등급 이름은 숫자 10~1
+  assert.deepEqual(D.RARITY.map((r) => r.name), ['10등급', '9등급', '8등급', '7등급', '6등급', '5등급', '4등급', '3등급', '2등급', '1등급']);
+  assert.equal(C.gradeNo(0), 10); assert.equal(C.gradeNo(9), 1);
 });
 
-test('v0.4.0 연구: 정확히 같으면 발견, 알면 already, 구성 재료 개수 제한 없음', () => {
+test('v0.6.0 연구: 정확히 같으면 발견, 알면 already, 개수 제한 없음', () => {
   const g = newState();
   g.known.bakedpotato = { grade: 'B' };
-  assert.equal(C.research(g, ['boar', 'potato'], []).found, 'stew');
-  assert.equal(C.research(g, ['potato'], []).already, 'bakedpotato');
-  assert.equal(C.research(g, ['potato'], ['sugar']).found, 'sweetpotato', '맛내는 재료까지 같아야 그 레시피');
-  assert.equal(C.research(g, ['potato', 'boar', 'carrot'], []).found, 'royalstew');
-  assert.equal(C.research(g, [], []).error, 'count');
-  assert.equal(C.research(g, ['salt'], []).error, 'role', '맛내는 재료만으로는 구성 재료가 될 수 없다');
-  assert.equal(C.research(g, ['potato'], ['boar']).error, 'role');
+  assert.equal(C.research(g, ['boar', 'potato']).found, 'stew');
+  assert.equal(C.research(g, ['potato']).already, 'bakedpotato');
+  assert.equal(C.research(g, ['potato', 'sugar']).found, 'sweetpotato', '맛내기였던 설탕도 이제 그냥 재료');
+  assert.equal(C.research(g, ['potato', 'boar', 'carrot']).found, 'royalstew');
+  assert.equal(C.research(g, []).error, 'count');
+  assert.equal(C.research(g, ['nope']).error, 'role');
+  // 소금 하나도 단독 재료로 연구할 수 있다 (구성/맛내기 구분이 없음)
+  assert.ok(C.research(g, ['salt']).nonrecipe);
 });
 
-test('v0.4.0 변형 레시피: 레시피 재료 + 다른 재료 → "이상한 ○○", 재료가 많을수록 적정가·만족도 하락', () => {
+test('v0.6.0 변형 레시피: 레시피 재료 + 다른 재료 → "이상한 ○○", 재료가 많을수록 적정가·만족도 하락', () => {
   const g = newState();
   g.known.bakedpotato = { grade: 'B' };
-  const r1 = C.research(g, ['potato', 'carrot'], []);
+  const r1 = C.research(g, ['potato', 'carrot']);
   assert.equal(r1.variant.base, 'bakedpotato');
   assert.deepEqual(r1.variant.extras, ['carrot']);
-  const r2 = C.research(g, ['potato', 'carrot', 'onion', 'flour'], ['salt']);
+  const r2 = C.research(g, ['potato', 'carrot', 'onion', 'flour', 'salt']);
   assert.equal(r2.variant.base, 'carrotonion', '재료가 가장 많은 레시피가 기준');
   assert.equal(r2.variant.extras.length, 3);
-  // 변형을 등록하면 같은 조합은 already
-  g.custom[r1.variant.id] = { base: 'bakedpotato', extras: r1.variant.extras, ings: r1.variant.ings, seasons: r1.variant.seasons };
+  g.custom[r1.variant.id] = { base: 'bakedpotato', extras: r1.variant.extras, ings: r1.variant.ings, seasons: [] };
   g.known[r1.variant.id] = { grade: 'B' };
-  assert.equal(C.research(g, ['potato', 'carrot'], []).already, r1.variant.id);
-  g.custom[r2.variant.id] = { base: r2.variant.base, extras: r2.variant.extras, ings: r2.variant.ings, seasons: r2.variant.seasons };
+  assert.equal(C.research(g, ['potato', 'carrot']).already, r1.variant.id);
+  g.custom[r2.variant.id] = { base: r2.variant.base, extras: r2.variant.extras, ings: r2.variant.ings, seasons: [] };
   g.known[r2.variant.id] = { grade: 'B' };
   const f0 = C.fairPrice(g, 'carrotonion'), f3 = C.fairPrice(g, r2.variant.id), g0 = C.fairPrice(g, 'bakedpotato'), g1 = C.fairPrice(g, r1.variant.id);
   assert.ok(g0 > g1, `${g0} > ${g1}`);
   assert.ok(f0 > f3, `${f0} > ${f3}`);
-  assert.ok(f3 >= Math.round(40 * C.variantFactor(99)));
-  const sat = (extra) => C.satisfaction({ cookMult: 1, qualMult: 1, goodCombos: 0, priceRatio: 1, patienceLeft: 1, extraCount: extra });
+  const sat = (extra) => C.satisfaction({ cookMult: 1, qualMult: 1, goodCombos: 0, priceRel: 1, patienceLeft: 1, extraCount: extra });
   assert.ok(sat(0) > sat(1) && sat(1) > sat(3));
-  // 변형은 원래 레시피 재료 + 추가 재료를 모두 소비한다
   assert.deepEqual(C.dishIngs(g, r1.variant.id).sort(), ['carrot', 'potato']);
   assert.equal(C.recOf(g, r1.variant.id).base, 'bakedpotato');
   assert.match(C.variantName(g, 'bakedpotato'), /^\S+ 구운 땅굴감자$/);
 });
 
-test('v0.4.0 연구 피드백: 어느 레시피도 아니면 가까운 레시피와 비교', () => {
+test('v0.6.0 논레시피: 어느 레시피도 아닌 조합은 재료 시세 합 ×2.0 평균가로 등록되고, 공식 레시피보다 싸다', () => {
   const g = newState();
-  const r = C.research(g, ['truffle'], []);
-  assert.equal(r.target, 'minosteak');
-  assert.deepEqual(r.marks, ['hit']);
-  const r2 = C.research(g, ['milk'], ['salt']);
-  assert.ok(r2.marks && r2.seasonMarks.length === 1);
+  const r = C.research(g, ['salt', 'vinegar']);
+  assert.ok(r.nonrecipe, '소금+식초는 어느 레시피에도 안 묶인다');
+  assert.equal(r.nonrecipe.avg, Math.max(8, Math.round((C.ING.salt.price + C.ING.vinegar.price) * D.BAL.nonRecipeMult)));
+  assert.ok(r.hint && r.hint.sim > 0, '가까운 레시피 힌트가 함께 온다');
+  g.custom[r.nonrecipe.id] = { nonrecipe: true, ings: r.nonrecipe.ings, avg: r.nonrecipe.avg };
+  g.known[r.nonrecipe.id] = { grade: 'B', name: '내가 지은 이름', nonrecipe: true };
+  assert.equal(C.research(g, ['salt', 'vinegar']).already, r.nonrecipe.id);
+  assert.equal(C.isNonRecipe(g, r.nonrecipe.id), true);
+  assert.equal(C.recOf(g, r.nonrecipe.id).nonrecipe, true);
+  assert.equal(C.fairPrice(g, r.nonrecipe.id), r.nonrecipe.avg);
+  assert.deepEqual(C.dishIngs(g, r.nonrecipe.id).sort(), ['salt', 'vinegar']);
+  assert.equal(C.recTier(r.nonrecipe.id, g), 0);
+  // 반응 점수가 -0.5 (논레시피 페널티)
+  const base = { cookMult: 1, qualMult: 1, goodCombos: 0, priceRel: 1, patienceLeft: 1 };
+  assert.ok(Math.abs(C.satisfaction(base) - C.satisfaction({ ...base, nonRecipe: true }) - D.BAL.nonRecipeSat) < 1e-9);
 });
 
-test('v0.4.0 단서: 재료 일부만 알려 주고, 같은 레시피를 또 들으면 하나씩 늘며 전부는 알려 주지 않는다', () => {
+test('v0.6.0 단서: 한 레시피에서 알려 주는 재료는 전체의 50% 미만(최소 1개), 같은 단서를 또 들으면 늘되 상한이 있다', () => {
+  assert.equal(C.clueCap(1), 0); assert.equal(C.clueCap(2), 1); assert.equal(C.clueCap(3), 1); assert.equal(C.clueCap(4), 1);
+  assert.equal(C.clueCap(5), 2); assert.equal(C.clueCap(6), 2); assert.equal(C.clueCap(7), 3);
+  for (let n = 3; n <= 12; n++) assert.ok(C.clueCap(n) / n < 0.5, `${n}개 중 ${C.clueCap(n)}개는 50% 미만`);
   const g = newState(3);
   const seen = {};
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 600; i++) {
     const c = C.rollClue(g);
     if (!c) break;
     seen[c.rid] = c;
     const items = C.clueItems(C.REC[c.rid]);
-    if (items.length === 1) assert.equal(c.catOnly, true);
-    else assert.ok(c.rev.length < items.length, `${c.rid}: 전부 알려 주면 안 됨`);
+    if (items.length === 1) { assert.equal(c.catOnly, true); assert.ok(['farm', 'ranch', 'sea'].includes(c.place)); }
+    else assert.ok(c.rev.length <= C.clueCap(items.length), `${c.rid}: 상한 초과`);
   }
-  assert.ok(Object.keys(seen).length > 20, '여러 레시피의 단서가 나온다');
-  // 이미 아는 레시피의 단서는 나오지 않는다
+  assert.ok(Object.keys(seen).length > 40, '여러 레시피의 단서가 나온다');
   const g2 = newState(3);
   D.RECIPES.forEach((r) => { g2.known[r.id] = {}; });
   assert.equal(C.rollClue(g2), null);
 });
 
-test('v0.5.0 유행: 재료 종류·특정 재료·맛 중 한 가지 조건만 갖고, 여러 개가 동시에 돈다', () => {
+
+test('v0.6.0 유행: 파밍 장소·특정 재료·맛 중 한 가지 조건만 갖고, 여러 개가 동시에 돈다', () => {
   const T = (id) => D.TRENDS.find((t) => t.id === id);
-  assert.equal(C.trendMatches(T('cat-meat'), ['boar']), true);
-  assert.equal(C.trendMatches(T('cat-meat'), ['potato', 'pepper']), false);
+  assert.equal(C.trendMatches(T('place-ranch'), ['boar']), true);
+  assert.equal(C.trendMatches(T('place-ranch'), ['potato', 'pepper']), false);
   assert.equal(C.trendMatches(T('ing-potato'), ['potato', 'salt']), true);
-  assert.equal(C.trendMatches(T('taste-spicy'), ['potato', 'pepper']), true, '맛 조건은 맛내는 재료로도 채운다');
+  assert.equal(C.trendMatches(T('taste-spicy'), ['potato', 'pepper']), true);
   assert.equal(C.trendMatches(T('taste-spicy'), ['boar']), false);
-  D.TRENDS.forEach((t) => assert.ok(['cat', 'ing', 'taste'].includes(t.kind), t.id));
-  assert.ok(D.TRENDS.some((t) => t.kind === 'cat') && D.TRENDS.some((t) => t.kind === 'ing') && D.TRENDS.some((t) => t.kind === 'taste'));
-  // 여러 유행이 겹치면 가장 높은 배율 + 겹침 보너스
+  assert.equal(C.trendMatches(T('taste-spicy'), ['boar'], Object.assign(newState(), { relics: ['jarSpicy', 'jarSpicy'] })), true, '맛 추가 아이템이 유행 조건을 채운다');
+  D.TRENDS.forEach((t) => assert.ok(['place', 'ing', 'taste'].includes(t.kind), t.id));
+  assert.equal(D.TRENDS.filter((t) => t.kind === 'place').length, 3);
   const g = newState(); g.day = 2;
-  g.trends = [{ id: 'cat-meat', start: 1, dur: 3 }, { id: 'taste-spicy', start: 2, dur: 2 }, { id: 'ing-potato', start: 1, dur: 4 }];
+  g.trends = [{ id: 'place-ranch', start: 1, dur: 3 }, { id: 'taste-spicy', start: 2, dur: 2 }, { id: 'ing-potato', start: 1, dur: 4 }];
   const h = C.trendHits(g, 'firestir');
-  assert.deepEqual(h.hits.map((t) => t.id).sort(), ['cat-meat', 'taste-spicy']);
+  assert.deepEqual(h.hits.map((t) => t.id).sort(), ['place-ranch', 'taste-spicy']);
   assert.equal(h.mult, 1.5 + D.BAL.trendCombo);
   assert.equal(C.trendHits(g, 'bakedpotato').hits.length, 1);
   assert.equal(C.trendMult(g, 'flatbread'), 1);
   assert.deepEqual(C.ingTrendHits(g, 'pepper').map((t) => t.id), ['taste-spicy']);
 });
 
-test('v0.5.0 유행 교체: 기간이 끝나면 바뀌고, 항상 B.trendCount개가 돈다', () => {
+test('v0.6.0 유행 교체: 기간이 1~6일로 제각각이고 일찍 식기도 하며, 항상 B.trendCount개가 돈다', () => {
   const g = newState(11);
   C.initTrends(g);
   assert.equal(g.trends.length, D.BAL.trendCount);
   assert.equal(new Set(g.trends.map((t) => t.id)).size, g.trends.length);
-  const durs = g.trends.map((t) => t.dur).sort();
-  assert.deepEqual(durs, [2, 3, 4]);
-  let changed = 0;
-  for (let day = 2; day <= 30; day++) {
+  let changed = 0, faded = 0;
+  const durSeen = new Set();
+  for (let day = 2; day <= 200; day++) {
     g.day = day;
     const before = g.trends.map((t) => t.id).join();
     const r = C.rollTrends(g);
+    faded += r.faded.length;
     assert.equal(g.trends.length, D.BAL.trendCount);
-    g.trends.forEach((t) => assert.ok(day < t.start + t.dur && t.dur >= 2 && t.dur <= 4));
+    g.trends.forEach((t) => { assert.ok(day < t.start + t.dur && t.dur >= 1 && t.dur <= 6); durSeen.add(t.dur); });
     r.removed.forEach((id) => assert.ok(!r.added.includes(id), '방금 끝난 유행이 바로 다시 나오지 않음'));
     if (g.trends.map((t) => t.id).join() !== before) changed++;
   }
-  assert.ok(changed >= 10, `30일 동안 유행이 자주 바뀐다 (${changed}회)`);
-  // 단계: 첫날 태동, 3일 이상 유행의 마지막 날 과열
+  assert.ok(changed >= 60, `유행이 자주 바뀐다 (${changed}회)`);
+  assert.ok(faded > 0, '예정보다 일찍 식는 유행이 있다');
+  assert.ok([1, 2, 3, 4, 5, 6].every((d) => durSeen.has(d)), `기간이 다양하다: ${[...durSeen].sort().join(',')}`);
+  // 단계: 2일 이상 유행은 첫날 태동, 3일 이상 유행의 마지막 날 과열. 하루짜리는 바로 '유행'
   assert.equal(C.trendPhase({ start: 5, dur: 3 }, 5).name, '태동');
   assert.equal(C.trendPhase({ start: 5, dur: 3 }, 6).name, '유행');
   assert.equal(C.trendPhase({ start: 5, dur: 3 }, 7).name, '과열');
   assert.equal(C.trendPhase({ start: 5, dur: 2 }, 6).name, '유행');
+  assert.equal(C.trendPhase({ start: 5, dur: 1 }, 5).name, '유행');
 });
 
 test('v0.5.0 등급 10단계: 희귀도 10개, 단계마다 재료 2종 이상, 레시피 등급 = 재료 최고 등급', () => {
@@ -464,4 +486,169 @@ test('v0.5.1 강화 밸런스: 기대 비용·회수 기간이 단조 증가하�
   const g = newState(3); g.known.bakedpotato = { grade: 'B', mastery: 5 };
   const avg = C.recOf(g, 'bakedpotato').avg;
   assert.equal(C.enhanceInfo(g, 'bakedpotato').gold, Math.max(B.enhanceGold.min, Math.round(avg * 0.9)));
+});
+
+// ───────────────────────── v0.6.0 신규 시스템 테스트 ─────────────────────────
+test('v0.6.0 파밍: 장소별 진열은 10~6등급만, 그 장소의 종류가 최소 하나씩 나오고, 메뉴 재료는 잘 나온다', () => {
+  const g = newState(5); C.initTrends(g);
+  for (let n = 0; n < 300; n++) {
+    const f = C.genFarm(g, new Set());
+    C.PLACE_KEYS.forEach((pl) => {
+      const items = f[pl].items;
+      assert.equal(items.length, Math.min(D.BAL.farmSlots[pl], C.farmPool(pl).length), `${pl} 칸 수`);
+      assert.equal(new Set(items.map((x) => x.id)).size, items.length, '중복 없음');
+      items.forEach((x) => { assert.equal(C.ING[x.id].place, pl); assert.ok(C.ING[x.id].rar <= 4, '5~1등급은 희귀 상점'); assert.ok(x.qty >= 1 && x.price >= 1); });
+      const kinds = new Set(C.farmPool(pl).map((i) => i.cat)), got = new Set(items.map((x) => C.ING[x.id].cat));
+      kinds.forEach((k) => assert.ok(got.has(k), `${pl}: 종류 ${k}가 하나는 나와야 한다`));
+    });
+  }
+  // 부스트: 감자는 부스트가 없을 때보다 훨씬 자주 나온다
+  const cnt = (boost) => { let c = 0; for (let n = 0; n < 600; n++) if (C.genPlace(g, 'farm', boost).some((x) => x.id === 'potato')) c++; return c; };
+  const withBoost = cnt(new Set(['potato'])), without = cnt(new Set());
+  assert.ok(withBoost > without && withBoost / 600 > 0.9, `부스트 ${withBoost}/600, 없음 ${without}/600`);
+  // 희귀 상점: 5등급 이상(id 5~9)만, 상인 이벤트면 반값 한 칸 추가
+  const r = C.genRare(g);
+  assert.equal(r.length, D.BAL.rareSlots);
+  r.forEach((x) => assert.ok(C.ING[x.id].rar >= D.BAL.rareMinRar));
+  g.today = { merchant: true };
+  assert.equal(C.genRare(g).length, D.BAL.rareSlots + 1);
+});
+
+test('v0.6.0 수요 시세·재료 판매: 유행에 걸린 재료는 오르고 팔 때도 반영, 시세의 50%', () => {
+  const g = newState(7);
+  g.day = 3; g.trends = [{ id: 'ing-potato', start: 3, dur: 3 }];    // 태동 ×1.1
+  assert.equal(C.demandMult(g, C.ING.potato), D.BAL.demand.태동);
+  assert.equal(C.demandMult(g, C.ING.boar), D.BAL.demand.idle);
+  g.day = 4; assert.equal(C.demandMult(g, C.ING.potato), D.BAL.demand.유행);
+  g.day = 5; assert.equal(C.demandMult(g, C.ING.potato), D.BAL.demand.과열);
+  const hot = C.marketPrice(g, 'potato', 3), cold = C.marketPrice(g, 'boar', 3);
+  g.trends = [];
+  assert.ok(C.marketPrice(g, 'potato', 3) < hot, '유행이 끝나면 시세가 내려간다');
+  assert.ok(C.marketPrice(g, 'boar', 3) >= cold - 1);
+  // 판매
+  const h = newState(); h.gold = 0; h.day = 1; h.trends = [];
+  C.addInv(h, 'boar', 4, 3, null, 10);
+  const unit = C.sellPrice(h, 'boar', 3);
+  assert.equal(unit, Math.max(1, Math.round(C.ING.boar.price * D.QUALITY_PRICE[3] * D.BAL.demand.idle * D.BAL.sellRate)));
+  const r = C.sellLot(h, 0, 3);
+  assert.equal(r.qty, 3); assert.equal(h.gold, unit * 3); assert.equal(C.invCount(h, 'boar'), 1);
+  assert.equal(C.sellLot(h, 0, 99).qty, 1, '남은 만큼만 판다');
+  assert.equal(h.inv.length, 0, '다 팔면 칸이 사라진다');
+  assert.equal(C.sellLot(h, 0, 1).error, 'none');
+});
+
+test('v0.6.0 평판 레벨: 호감도가 쌓이면 레벨이 오르고, 내려가지 않으며, 평판 별점은 레벨에서 정해진다', () => {
+  const g = newState(); g.fav = 0;
+  const L = D.BAL.favLevels;
+  assert.equal(C.repLevelOf(0), 1); assert.equal(C.repLevelOf(L[1] - 1), 1); assert.equal(C.repLevelOf(L[1]), 2); assert.equal(C.repLevelOf(99999), 10);
+  assert.equal(C.repOf(0), D.BAL.repMin);
+  assert.equal(C.repOf(D.BAL.favLevels[9]), D.BAL.repMax);
+  let last = 0;
+  for (let f = 0; f <= 3000; f += 25) { const r = C.repOf(f); assert.ok(r >= last, '평판은 호감도가 늘수록 오른다'); last = r; }
+  const r1 = C.addFav(g, 60);
+  assert.equal(r1.lvUp, true); assert.equal(g.repLv, 2); assert.ok(g.rep > D.BAL.repMin);
+  const r2 = C.addFav(g, -9999);
+  assert.equal(g.repLv, 2, '레벨은 내려가지 않는다'); assert.equal(g.fav, D.BAL.favLevels[1], '호감도는 현재 레벨 시작점까지만 내려간다'); assert.equal(r2.lvUp, false);
+  assert.equal(C.favNext(g).lv, 3);
+  C.addFav(g, 99999);
+  assert.equal(g.repLv, 10); assert.equal(g.rep, D.BAL.repMax); assert.equal(C.favNext(g), null);
+  // 레벨이 높을수록 손님이 늘어난다
+  const a = newState(); a.day = 5; const b = newState(); b.day = 5; C.addFav(b, 9999);
+  assert.ok(C.visitorCount(b).n > C.visitorCount(a).n);
+});
+
+test('v0.6.0 반응 5단계 확률: 점수를 중심으로 확률이 모이고, 평균가보다 싸면 올라 비싸면 내려가며, 숙련·시너지가 점수를 올린다', () => {
+  const sum = (p) => p.reduce((x, y) => x + y, 0);
+  [1, 2.5, 3, 4.2, 5].forEach((sc) => assert.ok(Math.abs(sum(C.reactionProbs(sc)) - 1) < 1e-9));
+  const p3 = C.reactionProbs(3); assert.ok(p3[2] > p3[1] && p3[2] > p3[3]);
+  const p5 = C.reactionProbs(5); assert.ok(p5[4] > p5[3] && p5[3] > p5[2]);
+  const base = { cookMult: 1, qualMult: 1, goodCombos: 0, patienceLeft: 1 };
+  const at = (o) => C.satisfaction({ ...base, ...o });
+  assert.ok(at({ priceRel: 0.6 }) > at({ priceRel: 1 }) && at({ priceRel: 1 }) > at({ priceRel: 1.4 }), '싸면 ↑ 비싸면 ↓');
+  assert.equal(at({ priceRel: 0.5 }) - at({ priceRel: 1 }), D.BAL.priceScoreMax, '가격 보너스 상한');
+  assert.equal(at({ priceRel: 1.5 }) - at({ priceRel: 1 }) , -D.BAL.priceScoreSlope * 0.5, '비쌀수록 선형 감점');
+  assert.ok(at({ priceRel: 1, mastery: 10 }) - at({ priceRel: 1, mastery: 0 }) > 0.99, '숙련 Lv10 = +1.0');
+  assert.ok(at({ priceRel: 1, synergyCount: 2 }) > at({ priceRel: 1 }));
+  assert.ok(C.reactionProbs(at({ priceRel: 1, mastery: 10 }))[4] > C.reactionProbs(at({ priceRel: 1, mastery: 0 }))[4], '숙련이 높으면 매우 만족 확률이 오른다');
+  // 굴리기: 큰 표본에서 확률대로 나온다
+  const g = newState(99); const N = 6000, cnt = [0, 0, 0, 0, 0];
+  for (let i = 0; i < N; i++) cnt[C.rollReaction(g, 4) - 1]++;
+  const p = C.reactionProbs(4);
+  p.forEach((x, k) => assert.ok(Math.abs(cnt[k] / N - x) < 0.03, `단계 ${k + 1}: ${cnt[k] / N} vs ${x}`));
+  assert.ok(C.favGain(5, 1) > C.favGain(4, 1) && C.favGain(4, 1) > 0 && C.favGain(1, 1) < C.favGain(2, 1) && C.favGain(2, 1) < 0);
+  assert.equal(C.favGain(5, 2), C.favGain(5, 1) * 2, '규모가 클수록 호감도 변화가 커진다');
+});
+
+test('v0.6.0 가격 범위: 평균가(적정가)의 50%~150% 안에서만', () => {
+  const g = newState(); g.known.bakedpotato = { grade: 'B' };
+  const f = C.fairPrice(g, 'bakedpotato');
+  assert.deepEqual(C.priceBounds(g, 'bakedpotato'), [Math.round(f * 0.5), Math.round(f * 1.5)]);
+  assert.equal(C.clampPrice(g, 'bakedpotato', 1), Math.round(f * 0.5));
+  assert.equal(C.clampPrice(g, 'bakedpotato', 9999), Math.round(f * 1.5));
+  assert.equal(C.clampPrice(g, 'bakedpotato', f), f);
+  assert.equal(C.clampPrice(g, 'bakedpotato', NaN), Math.round(f * 0.5));
+});
+
+test('v0.6.0 메뉴 시너지: 유형 세트·특정 요리 짝이 모두 메뉴에 있어야 적용되고, 해당 요리에만 붙는다', () => {
+  const g = newState();
+  const m = (...rids) => rids.map((rid) => ({ rid }));
+  assert.deepEqual(C.menuSynergies(g, m('bakedpotato')), []);
+  assert.deepEqual(C.menuSynergies(g, m('carrotsoup', 'flatbread')).map((x) => x.def.id), ['soupbread']);
+  assert.equal(C.menuSynergies(g, m('carrotsoup')).length, 0, '한쪽만으로는 안 된다');
+  // 든든한 한 상: 메인 + 사이드 + 마실것
+  const set = C.menuSynergies(g, m('boarsteak', 'carrotsoup', 'herbtea'));
+  assert.ok(set.some((x) => x.def.id === 'set'));
+  assert.equal(C.dishType(g, 'boarsteak'), 'main'); assert.equal(C.dishType(g, 'carrotsoup'), 'side'); assert.equal(C.dishType(g, 'herbtea'), 'drink');
+  assert.ok(C.synergyFav(g, m('boarsteak', 'carrotsoup', 'herbtea'), 'boarsteak') >= 2);
+  assert.equal(C.synergyFav(g, m('boarsteak', 'carrotsoup', 'herbtea'), 'bakedpotato'), 0, '메뉴에 없는 요리에는 안 붙는다');
+  // 세 가지 짝 시너지
+  assert.ok(C.menuSynergies(g, m('salmonsteak', 'shrimpfry', 'grapejuice')).some((x) => x.def.id === 'seabreeze'));
+  D.SYNERGIES.forEach((sy) => { assert.ok(sy.fav > 0); (sy.recipes || []).forEach((r) => assert.ok(C.REC[r], `${sy.id}: ${r}`)); });
+});
+
+test('v0.6.0 손님 규모: 클수록 드물고 특성 효과가 커지며, 높은 평판에서 조금 더 흔하다', () => {
+  const D2 = D.PARTIES;
+  assert.deepEqual(D2.map((p) => p.id), ['solo', 'small', 'large', 'crowd']);
+  for (let i = 1; i < D2.length; i++) { assert.ok(D2[i].w < D2[i - 1].w, '클수록 드물다'); assert.ok(D2[i].power > D2[i - 1].power, '클수록 특성 효과가 크다'); assert.ok(D2[i].min > D2[i - 1].max); }
+  const count = (g) => { const c = { solo: 0, small: 0, large: 0, crowd: 0 }; for (let i = 0; i < 8000; i++) { const p = C.rollParty(g); c[p.def.id]++; assert.ok(p.size >= p.def.min && p.size <= p.def.max); } return c; };
+  const lo = count(Object.assign(newState(42), { repLv: 1 })), hi = count(Object.assign(newState(42), { repLv: 10 }));
+  assert.ok(lo.solo > lo.small && lo.small > lo.large && lo.large > lo.crowd, JSON.stringify(lo));
+  assert.ok(hi.large + hi.crowd > lo.large + lo.crowd, '평판 레벨이 오르면 큰 손님이 늘어난다');
+  // 규모(power)는 취향 효과를 키우고, 일행의 종족이 섞이면 가장 까다로운 쪽(엘프의 고기 금지)을 따른다
+  const g = newState(); g.known.boarsteak = { grade: 'B' }; g.known.carrotsoup = { grade: 'B' };
+  C.addInv(g, 'boar', 20); C.addInv(g, 'carrot', 20);
+  const menu = [{ rid: 'boarsteak', price: 30 }, { rid: 'carrotsoup', price: 20 }];
+  const solo = C.orderOptions(g, { species: 'dwarf', wealth: 1, portions: 1, power: 1 }, menu);
+  const big = C.orderOptions(g, { species: 'dwarf', wealth: 1, portions: 1, power: 3 }, menu);
+  assert.ok(big[0].util > solo[0].util, '드워프의 고기 취향이 대형에서 더 크게');
+  const mixed = C.orderOptions(g, { species: 'dwarf', members: ['dwarf', 'elf', 'human'], wealth: 1, portions: 1, power: 1.5 }, menu);
+  assert.ok(mixed[0].reasons.includes('refuse'), '일행에 엘프가 있으면 고기는 시키지 않는다');
+  assert.ok(mixed[1].ok);
+  // 일행이 시킨 그릇 수만큼 매출이 커진다
+  const g2 = newState(); g2.known.boarsteak = { grade: 'B' };
+  const one = C.computeSale(g2, { price: 40, grades: ['G'], quals: [1], rid: 'boarsteak', customer: { kind: 'normal', pay: 1, party: 0 } });
+  const four = C.computeSale(g2, { price: 40, grades: ['G'], quals: [1], rid: 'boarsteak', customer: { kind: 'normal', pay: 4, party: 4 } });
+  assert.equal(four.total, one.total * 4);
+});
+
+test('v0.6.0 떠돌이 상인 전리품·미식가 입맛', () => {
+  assert.equal(C.lootChance(1), D.BAL.merchantLoot);
+  assert.ok(C.lootChance(3) > C.lootChance(1) && C.lootChance(99) <= 0.95, '규모가 크면 확률이 오르되 상한');
+  const g = newState(13);
+  for (let i = 0; i < 300; i++) { const l = C.rollLoot(g, 2); assert.ok(C.ING[l.id].rar >= 1 && C.ING[l.id].rar <= 6); assert.ok(l.qty >= 1 && l.qty <= 3); }
+  // 미식가 입맛: 맞는 요리만 주문한다. 하나도 없으면 palate로 돌아간다
+  g.known.boarsteak = { grade: 'B' }; g.known.firestir = { grade: 'B' };
+  C.addInv(g, 'boar', 20); C.addInv(g, 'pepper', 20);
+  const spicy = D.GOURMET_WANTS.find((w) => w.taste === 'spicy');
+  assert.equal(C.wantMatch(g, 'firestir', spicy), true); assert.equal(C.wantMatch(g, 'boarsteak', spicy), false);
+  const cust = { species: 'human', wealth: 3, trait: 'gourmet', snob: true, portions: 1, power: 1, want: spicy };
+  const opts = C.orderOptions(g, cust, [{ rid: 'boarsteak', price: 36 }, { rid: 'firestir', price: 80 }]);
+  assert.ok(opts[0].reasons.includes('palate') && opts[1].ok);
+  const none = C.chooseOrder(g, cust, [{ rid: 'boarsteak', price: 36 }]);
+  assert.equal(none.leave, 'palate');
+  // 정산: 입맛에 안 맞으면 값을 깎고 반응이 나쁘고, 맞으면 반응 보너스
+  const ctx = (wantOk) => ({ price: 80, grades: ['G'], quals: [1], rid: 'firestir', customer: { kind: 'normal', trait: 'gourmet', wantOk, power: 1 } });
+  const bad = C.computeSale(g, ctx(false)), good = C.computeSale(g, ctx(true));
+  assert.ok(bad.total < good.total && bad.satBonus < good.satBonus);
+  assert.ok(D.GOURMET_WANTS.length >= 8);
 });

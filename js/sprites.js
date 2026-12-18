@@ -1,4 +1,4 @@
-// VERSION: v0.4.0 — 2026-12-18 — dish()가 변형 레시피 id('base~extra')도 원래 레시피 그림으로 찾음
+// VERSION: v0.6.0 — 컵(마실것) 그림, 논레시피 그림 추가 (v0.4.0 — 2026-12-18 — dish()가 변형 레시피 id('base~extra')도 원래 레시피 그림으로 찾음
 // v0.2.0: 튜토리얼 안내역 고양이 얼굴(catface) 추가
 // v0.1.0: 문자 격자 → 픽셀 스프라이트 (자동 외곽선·황금 변이·손님 생성)
 // 모든 그림은 이 파일에서 직접 그린 오리지널 픽셀 아트다. 외부 이미지 없음.
@@ -38,6 +38,7 @@
     pie: ['............', '....d..d....', '..caddcaad..', '.caaaaaaaab.', '.aafafafaab.', '.bfbfbfbfbb.', '..bbbbbbbb..'],
     jelly: ['.....d......', '....cac.....', '...caaab....', '...aaaab....', '..caaaaab...', '..aaaaabb...', '.wwwwwwwwww.', '..gggggggg..'],
     bread: ['............', '....caaa....', '..ccaaaaab..', '.cawacawaab.', '.aaaaaaaaab.', '.abbbbbbbbb.', '..bbbbbbbb..'],
+    cup: ['............', '..wwwwwwww..', '..waaaaaaw.d', '..waacaaaw.d', '..waaaaaaw.d', '...waaaaw.d.', '...wwwwww...', '..gggggggg..'],
     omelet: ['............', '...caaaaa...', '..ccaaaaab..', '.acaadaaaab.', '.aaaaaaaabb.', 'wwbbbbbbbbww', '.gwwwwwwwwg.', '..gggggggg..'],
     // ── 아이콘 ──
     coin: ['..bbbb..', '.baaaab.', 'bacaaaab', 'bacbbaab', 'bacaaaab', 'baaaaabb', '.baaabb.', '..bbbb..'],
@@ -110,6 +111,7 @@
   }
   function dish(rid) {
     const D = window.AWR_DATA;
+    if (String(rid).startsWith('nr~')) return get('dish:nr', () => build(T[D.NR_DISH.spr], D.NR_DISH.pal));   // v0.6.0 논레시피
     const r = D.RECIPES.find((x) => x.id === String(rid).split('~')[0]);   // 변형 레시피(이상한 ○○)는 원래 레시피 그림을 쓴다
     if (!r) return icon('question');
     return get(`dish:${r.id}`, () => build(T[r.spr], r.pal));
