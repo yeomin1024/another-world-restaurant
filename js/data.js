@@ -1,4 +1,5 @@
-// VERSION: v0.4.0 — 2026-12-18 — 조리법·단계 삭제, 재료를 '구성 재료/맛내는 재료'로 나눔, 레시피 재구성(개수 제한 없음), 유행=재료+맛, 돌발 손님 데이터
+// VERSION: v0.5.0 — 2026-12-18 — 등급 10단계(재료·레시피), 재료 61종·레시피 70여 개, 유행 여러 개(재료 또는 맛 한 가지)·기간제, 숙련 강화 상수
+// v0.4.0: 조리법·단계 삭제, 재료를 '구성 재료/맛내는 재료'로 나눔, 레시피 재구성(개수 제한 없음), 유행=재료+맛, 돌발 손님 데이터
 // v0.3.0: 레시피를 1·2·3단계(재료 1·2·3개 + 조리법 같은 수)로 재구성, 단계 해금·장보기 여유분 추가
 // v0.1.1: [난이도] 상환 일정 상향, 피버 15초로 단축 (자세한 근거는 CHANGELOG.md)
 // v0.1.0: 게임 데이터(재료·레시피·족보·손님·유물·이벤트) 정의
@@ -10,14 +11,19 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // 희귀도: 시장 등장 가중치(weight)와 특별 매대 수량(qty) 범위
+  // 등급(희귀도) 10단계 (v0.5.0). 재료의 등급이자, 레시피 등급(= 쓰는 재료 중 가장 높은 등급)의 기준이다.
+  // 일반(0)은 기본 식자재 코너에 항상 진열, 1~9는 특별 매대에 weight 비율로 등장. qty = 매대 수량 범위
   const RARITY = [
-    { id: 0, name: '일반', color: '#8f8577', weight: 0, qty: [6, 12] },
-    { id: 1, name: '고급', color: '#4f9a34', weight: 50, qty: [4, 8] },
-    { id: 2, name: '희귀', color: '#2f6fd0', weight: 30, qty: [2, 5] },
-    { id: 3, name: '영웅', color: '#9446cc', weight: 14, qty: [1, 3] },
-    { id: 4, name: '전설', color: '#e0801f', weight: 5, qty: [1, 2] },
-    { id: 5, name: '신화', color: '#e0457f', weight: 1, qty: [1, 1] },
+    { id: 0, name: '보통', color: '#8f8577', weight: 0, qty: [6, 12] },
+    { id: 1, name: '양질', color: '#5aa23c', weight: 40, qty: [5, 9] },
+    { id: 2, name: '고급', color: '#2f9a8a', weight: 28, qty: [4, 7] },
+    { id: 3, name: '우수', color: '#2f6fd0', weight: 20, qty: [3, 6] },
+    { id: 4, name: '희귀', color: '#6a4fd0', weight: 14, qty: [2, 5] },
+    { id: 5, name: '영웅', color: '#9446cc', weight: 9, qty: [1, 3] },
+    { id: 6, name: '서사', color: '#d0489a', weight: 5, qty: [1, 3] },
+    { id: 7, name: '전설', color: '#e0801f', weight: 3, qty: [1, 2] },
+    { id: 8, name: '신화', color: '#e0453a', weight: 1.5, qty: [1, 1] },
+    { id: 9, name: '초월', color: '#c8a000', weight: 0.6, qty: [1, 1] },
   ];
 
   const CATS = { veg: '채소', fruit: '과일', meat: '고기', sea: '해산물', grain: '곡물', spice: '향신료', dairy: '유제품', special: '특수' };
@@ -58,9 +64,9 @@
     // 고급
     { id: 'cockatrice', name: '코카트리스 닭다리', real: '닭고기', cat: 'meat', rar: 1, price: 24, el: 'wind', shelf: 2, t: { umami: 2 }, spr: 'drumstick',
       pal: { a: '#e0a15a', b: '#a86c2e', c: '#f5c98a', w: '#f7f1e3' }, desc: '덜 익히면 먹은 사람이 잠깐 돌처럼 굳는다.' },
-    { id: 'salmon', name: '무지개 연어', real: '연어', cat: 'sea', rar: 1, price: 28, el: 'water', shelf: 2, t: { umami: 2, sweet: 1 }, spr: 'fish',
+    { id: 'salmon', name: '무지개 연어', real: '연어', cat: 'sea', rar: 2, price: 28, el: 'water', shelf: 2, t: { umami: 2, sweet: 1 }, spr: 'fish',
       pal: { a: '#f08a7a', b: '#b85a6a', c: '#ffd0a0', d: '#7ab8f0', k: '#2a1a1a' }, desc: '비늘에 일곱 빛깔이 돈다.' },
-    { id: 'pepper', role: 'season', name: '불도마뱀 고추', real: '고추', cat: 'spice', rar: 1, price: 18, el: 'fire', shelf: 6, t: { spicy: 3 }, spr: 'pepper',
+    { id: 'pepper', role: 'season', name: '불도마뱀 고추', real: '고추', cat: 'spice', rar: 2, price: 18, el: 'fire', shelf: 6, t: { spicy: 3 }, spr: 'pepper',
       pal: { a: '#e0342a', b: '#9e1f1a', c: '#ff7a5a', d: '#5cb83f', e: '#2f7a25' }, desc: '만지면 손끝이 뜨겁다.' },
     { id: 'apple', name: '황혼사과', real: '사과', cat: 'fruit', rar: 1, price: 20, el: 'light', shelf: 5, t: { sweet: 2, sour: 1 }, spr: 'round',
       pal: { a: '#e8603a', b: '#a83a2a', c: '#ffb07a', d: '#5cb83f', e: '#6a4a2a' }, desc: '해 질 녘에 가장 달다.' },
@@ -69,25 +75,92 @@
     { id: 'mushroom', name: '발광버섯', real: '버섯', cat: 'veg', rar: 1, price: 22, el: 'dark', shelf: 4, t: { umami: 2 }, spr: 'mushroom',
       pal: { a: '#7a5ad9', b: '#4a3a9a', c: '#b9a3ff', w: '#e9fff0', d: '#efe6d0', e: '#b8aa8a', f: '#ffffff' }, desc: '어두운 곳에서 은은하게 빛난다.' },
     // 희귀
-    { id: 'strawberry', name: '요정딸기', real: '딸기', cat: 'fruit', rar: 2, price: 48, el: 'wind', shelf: 2, t: { sweet: 3, sour: 1 }, spr: 'berry',
+    { id: 'strawberry', name: '요정딸기', real: '딸기', cat: 'fruit', rar: 3, price: 48, el: 'wind', shelf: 2, t: { sweet: 3, sour: 1 }, spr: 'berry',
       pal: { a: '#f0507a', b: '#b02a52', c: '#ff9ab4', d: '#5cb83f', e: '#2f7a25', f: '#9be06a', w: '#fff2a0' }, desc: '요정이 한 알씩 키운다. 씨앗이 반짝인다.' },
-    { id: 'minotaur', name: '미노타우로스 우둔', real: '소고기', cat: 'meat', rar: 2, price: 60, el: 'earth', shelf: 3, t: { umami: 3, salty: 1 }, spr: 'steak',
+    { id: 'minotaur', name: '미노타우로스 우둔', real: '소고기', cat: 'meat', rar: 4, price: 60, el: 'earth', shelf: 3, t: { umami: 3, salty: 1 }, spr: 'steak',
       pal: { a: '#b8343a', b: '#7a1f26', c: '#e0686a', w: '#f5e1d6' }, desc: '미궁 깊은 곳에서 온 최상급 소고기.' },
-    { id: 'clam', name: '세이렌 조개', real: '조개', cat: 'sea', rar: 2, price: 52, el: 'water', shelf: 2, t: { salty: 2, umami: 2 }, spr: 'clam',
+    { id: 'clam', name: '세이렌 조개', real: '조개', cat: 'sea', rar: 3, price: 52, el: 'water', shelf: 2, t: { salty: 2, umami: 2 }, spr: 'clam',
       pal: { a: '#f2c6a8', b: '#c08a6a', c: '#fff0e0', w: '#f8f4ff' }, desc: '귀에 대면 노랫소리가 들린다.' },
-    { id: 'truffle', name: '그림자 송로', real: '송로버섯', cat: 'veg', rar: 2, price: 65, el: 'dark', shelf: 4, t: { umami: 3, bitter: 1 }, spr: 'truffle',
+    { id: 'truffle', name: '그림자 송로', real: '송로버섯', cat: 'veg', rar: 4, price: 65, el: 'dark', shelf: 4, t: { umami: 3, bitter: 1 }, spr: 'truffle',
       pal: { a: '#5a4a5e', b: '#2e2232', c: '#8a7a9a' }, desc: '그림자 속에서만 자란다.' },
     // 영웅
-    { id: 'kraken', name: '크라켄 다리', real: '문어', cat: 'sea', rar: 3, price: 110, el: 'water', shelf: 2, t: { umami: 3, salty: 1 }, spr: 'tentacle',
+    { id: 'kraken', name: '크라켄 다리', real: '문어', cat: 'sea', rar: 5, price: 110, el: 'water', shelf: 2, t: { umami: 3, salty: 1 }, spr: 'tentacle',
       pal: { a: '#c0508a', b: '#82305e', c: '#f08ac0', w: '#ffd6ea' }, desc: '다리 하나가 어른 키만 하다.' },
-    { id: 'honey', role: 'season', name: '천공벌꿀', real: '꿀', cat: 'spice', rar: 3, price: 95, el: 'light', shelf: 30, t: { sweet: 4 }, spr: 'honey',
+    { id: 'honey', role: 'season', name: '천공벌꿀', real: '꿀', cat: 'spice', rar: 5, price: 95, el: 'light', shelf: 30, t: { sweet: 4 }, spr: 'honey',
       pal: { a: '#f2b632', b: '#b87a12', c: '#ffe08a', d: '#fff3c4', w: '#ffffff', g: '#c9a070', k: '#7a5230' }, desc: '구름 위 벌집에서 딴 꿀.' },
     // 전설
-    { id: 'ygg', name: '세계수 밀', real: '밀', cat: 'grain', rar: 4, price: 240, el: 'light', shelf: 20, t: { sweet: 1, umami: 1 }, spr: 'wheat',
+    { id: 'ygg', name: '세계수 밀', real: '밀', cat: 'grain', rar: 7, price: 240, el: 'light', shelf: 20, t: { sweet: 1, umami: 1 }, spr: 'wheat',
       pal: { d: '#f2c94c', e: '#b8892a', f: '#fff0a0' }, desc: '세계수 가지에서 떨어진 황금 이삭.' },
     // 신화
-    { id: 'dragonegg', name: '용알', real: '달걀', cat: 'special', rar: 5, price: 520, el: 'fire', shelf: 7, t: { umami: 4, sweet: 1 }, spr: 'egg',
+    { id: 'dragonegg', name: '용알', real: '달걀', cat: 'special', rar: 9, price: 520, el: 'fire', shelf: 7, t: { umami: 4, sweet: 1 }, spr: 'egg',
       pal: { a: '#e0583a', b: '#9a2f1f', c: '#ffa07a', d: '#f2c94c' }, desc: '아직 따뜻하다. 어미가 찾으러 올지도 모른다.' },
+    // ── v0.5.0 추가 재료 (등급 0~9) ──
+    { id: 'corn', name: '번개옥수수', real: '옥수수', cat: 'veg', rar: 0, price: 6, el: 'wind', shelf: 4, t: { sweet: 1 }, spr: 'wheat',
+      pal: { d: '#f2d23c', e: '#b89a1a', f: '#fff0a0' }, desc: '튀기면 번쩍 하고 터진다.' },
+    { id: 'rice', name: '구름쌀', real: '쌀', cat: 'grain', rar: 0, price: 5, el: 'wind', shelf: 20, t: {}, spr: 'sack',
+      pal: { a: '#f4f0e4', b: '#c8c0a8', c: '#ffffff', d: '#d9b35a', w: '#ffffff' }, desc: '구름 위 논에서 자란 폭신한 쌀.' },
+    { id: 'egg', name: '풀닭 달걀', real: '달걀', cat: 'special', rar: 0, price: 8, el: 'wind', shelf: 7, t: { umami: 1 }, spr: 'egg',
+      pal: { a: '#f6ead0', b: '#c9b48a', c: '#fff8e8', d: '#e8c870' }, desc: '매일 아침 한 알씩 낳는 성실한 풀닭.' },
+    { id: 'cabbage', name: '구르는 양배추', real: '양배추', cat: 'veg', rar: 0, price: 5, el: 'earth', shelf: 5, t: {}, spr: 'onion',
+      pal: { a: '#9ad870', b: '#5a9a3a', c: '#d4f4b0', d: '#6cc24a', e: '#3b8a2e' }, desc: '혼자 데굴데굴 굴러 시장에 온다.' },
+    { id: 'pumpkin', name: '유령호박', real: '호박', cat: 'veg', rar: 1, price: 14, el: 'dark', shelf: 6, t: { sweet: 1 }, spr: 'round',
+      pal: { a: '#e8883a', b: '#a85a1a', c: '#ffc080', d: '#5cb83f', e: '#6a4a2a' }, desc: '밤에 속삭이는 소리가 난다.' },
+    { id: 'shrimp', name: '모래새우', real: '새우', cat: 'sea', rar: 1, price: 16, el: 'earth', shelf: 2, t: { umami: 1, salty: 1 }, spr: 'fish',
+      pal: { a: '#f0a070', b: '#b86a4a', c: '#ffd0a8', d: '#e0745a', k: '#2a1a1a' }, desc: '사막 모래 속을 헤엄친다.' },
+    { id: 'goatcheese', name: '산양 치즈', real: '치즈', cat: 'dairy', rar: 1, price: 17, el: 'earth', shelf: 8, t: { umami: 2, salty: 1 }, spr: 'potato',
+      pal: { a: '#f2d878', b: '#b8982a', c: '#fff0a8' }, desc: '절벽 산양의 젖으로 숙성했다.' },
+    { id: 'soy', role: 'season', name: '도깨비 간장', real: '간장', cat: 'spice', rar: 1, price: 12, el: 'dark', shelf: 99, t: { salty: 1, umami: 1 }, spr: 'bottle',
+      pal: { d: '#4a2a1a', w: '#f0e0c8', g: '#c9c2b4', c: '#8a5a3a', k: '#3a2416' }, desc: '도깨비가 백 년 묵혀 만든 간장.' },
+    { id: 'garlic', role: 'season', name: '흡혈 마늘', real: '마늘', cat: 'spice', rar: 1, price: 12, el: 'dark', shelf: 10, t: { umami: 1, spicy: 1 }, spr: 'onion',
+      pal: { a: '#f4eede', b: '#c8bca0', c: '#ffffff', d: '#9ac870', e: '#8a7a5a' }, desc: '먹으면 송곳니가 근질근질하다.' },
+    { id: 'lamb', name: '구름양 고기', real: '양고기', cat: 'meat', rar: 2, price: 32, el: 'wind', shelf: 2, t: { umami: 2, sweet: 1 }, spr: 'steak',
+      pal: { a: '#e08a7a', b: '#a85a50', c: '#f4b8a8', w: '#fbefe6' }, desc: '푹신한 구름을 먹고 자란 양.' },
+    { id: 'eel', name: '번개 장어', real: '장어', cat: 'sea', rar: 2, price: 34, el: 'wind', shelf: 2, t: { umami: 2, sweet: 1 }, spr: 'fish',
+      pal: { a: '#6a8ab0', b: '#3a5a80', c: '#a8c8e8', d: '#f2d870', k: '#1a1a2a' }, desc: '잡을 때 찌릿하다.' },
+    { id: 'peach', name: '달빛 복숭아', real: '복숭아', cat: 'fruit', rar: 2, price: 30, el: 'light', shelf: 4, t: { sweet: 2 }, spr: 'round',
+      pal: { a: '#f8b0a0', b: '#c87a70', c: '#ffe0d0', d: '#7ac24a', e: '#6a4a2a' }, desc: '달빛을 받아야 익는다.' },
+    { id: 'butter', name: '천둥소 버터', real: '버터', cat: 'dairy', rar: 2, price: 30, el: 'wind', shelf: 6, t: { umami: 1, sweet: 1 }, spr: 'honey',
+      pal: { a: '#f8e070', b: '#c0a028', c: '#fff4a8', d: '#fbe888', w: '#ffffff', g: '#c9a070', k: '#7a5a30' }, desc: '천둥이 칠 때 가장 잘 휘저어진다.' },
+    { id: 'ginger', role: 'season', name: '불씨 생강', real: '생강', cat: 'spice', rar: 2, price: 26, el: 'fire', shelf: 12, t: { spicy: 2 }, spr: 'root',
+      pal: { a: '#e8c070', b: '#a88a3a', c: '#fff0b0', d: '#8ac24a', e: '#4a8a2a', f: '#b4ec8a', k: '#3a2416' }, desc: '뿌리에서 작은 불씨가 튄다.' },
+    { id: 'crab', name: '갑옷게', real: '게', cat: 'sea', rar: 3, price: 55, el: 'earth', shelf: 2, t: { umami: 2, salty: 1 }, spr: 'clam',
+      pal: { a: '#e0583a', b: '#9a2f1f', c: '#ffa07a', w: '#fff0e0' }, desc: '등딱지가 기사 갑옷 같다.' },
+    { id: 'venison', name: '달사슴 등심', real: '사슴고기', cat: 'meat', rar: 3, price: 58, el: 'light', shelf: 3, t: { umami: 3 }, spr: 'steak',
+      pal: { a: '#a8503a', b: '#6a2a1a', c: '#d08a6a', w: '#f0ddd0' }, desc: '달 뜬 밤에만 숲을 걷는 사슴.' },
+    { id: 'grape', name: '노을 포도', real: '포도', cat: 'fruit', rar: 3, price: 50, el: 'dark', shelf: 3, t: { sweet: 2, sour: 1 }, spr: 'berry',
+      pal: { a: '#7a4ab0', b: '#4a2a80', c: '#b89ae0', d: '#5cb83f', e: '#2f7a25', f: '#9be06a', w: '#e0d0ff' }, desc: '노을빛이 알알이 박혔다.' },
+    { id: 'wine', role: 'season', name: '달그림자 와인', real: '와인', cat: 'spice', rar: 3, price: 48, el: 'dark', shelf: 99, t: { sour: 2, bitter: 1 }, spr: 'bottle',
+      pal: { d: '#7a1a3a', w: '#f4e8f0', g: '#c9c2b4', c: '#c04a6a', k: '#3a1a2a' }, desc: '달그림자 속에서 오래 잠들어 있었다.' },
+    { id: 'wyvern', name: '와이번 날개', real: '와이번 고기', cat: 'meat', rar: 4, price: 90, el: 'wind', shelf: 3, t: { umami: 3, spicy: 1 }, spr: 'drumstick',
+      pal: { a: '#6a9a4a', b: '#3a6a2a', c: '#a8d080', w: '#e8f0d8' }, desc: '쫄깃한 날개살에 은은한 매운 향.' },
+    { id: 'mango', name: '태양 망고', real: '망고', cat: 'fruit', rar: 4, price: 85, el: 'fire', shelf: 4, t: { sweet: 3 }, spr: 'round',
+      pal: { a: '#f8a830', b: '#c07010', c: '#ffd880', d: '#5cb83f', e: '#6a4a2a' }, desc: '한 입 먹으면 한낮 같다.' },
+    { id: 'saffron', role: 'season', name: '사프란', real: '사프란', cat: 'spice', rar: 4, price: 80, el: 'light', shelf: 40, t: { bitter: 2, sweet: 1 }, spr: 'leaf',
+      pal: { d: '#e86a2a', e: '#a83a1a', f: '#ffb070' }, desc: '금보다 비싼 붉은 꽃술.' },
+    { id: 'unicorn', name: '유니콘 안심', real: '유니콘 고기', cat: 'meat', rar: 5, price: 140, el: 'light', shelf: 2, t: { umami: 3, sweet: 1 }, spr: 'steak',
+      pal: { a: '#f8d0e0', b: '#c090a8', c: '#ffeef6', w: '#ffffff' }, desc: '순백의 살결. 먹어도 되는지는 아무도 모른다.' },
+    { id: 'caviar', name: '심해 캐비어', real: '캐비어', cat: 'sea', rar: 5, price: 150, el: 'water', shelf: 6, t: { umami: 3, salty: 2 }, spr: 'truffle',
+      pal: { a: '#2a3a4a', b: '#0e1a26', c: '#5a7a9a' }, desc: '심해 어둠 속에서 반짝이는 알.' },
+    { id: 'phoenixchili', role: 'season', name: '불사조 고추', real: '불사조 고추', cat: 'spice', rar: 5, price: 130, el: 'fire', shelf: 8, t: { spicy: 4 }, spr: 'pepper',
+      pal: { a: '#ff5a1a', b: '#c0300a', c: '#ffb04a', d: '#f2c94c', e: '#c9902a' }, desc: '먹으면 재가 되었다가 다시 태어나는 맛.' },
+    { id: 'starfruit', name: '별조각 과일', real: '별과일', cat: 'fruit', rar: 6, price: 180, el: 'light', shelf: 3, t: { sweet: 3, sour: 1 }, spr: 'round',
+      pal: { a: '#f8e060', b: '#c0a020', c: '#fff8b0', d: '#8ad0f0', e: '#3a8ab0' }, desc: '떨어진 별 조각이 열매로 굳었다.' },
+    { id: 'griffin', name: '그리핀 허벅지', real: '그리핀 고기', cat: 'meat', rar: 6, price: 190, el: 'wind', shelf: 2, t: { umami: 4 }, spr: 'drumstick',
+      pal: { a: '#d8a050', b: '#9a6a2a', c: '#f5d090', w: '#f7f1e3' }, desc: '하늘을 지배하는 근육의 맛.' },
+    { id: 'moonsalt', role: 'season', name: '월광 소금', real: '월광 소금', cat: 'spice', rar: 6, price: 170, el: 'light', shelf: 99, t: { salty: 3, sweet: 1 }, spr: 'crystal',
+      pal: { a: '#d8e0ff', b: '#9aa8e0', c: '#ffffff' }, desc: '달빛이 바다에 녹아 결정이 되었다.' },
+    { id: 'ambrosia', name: '암브로시아', real: '암브로시아', cat: 'fruit', rar: 7, price: 300, el: 'light', shelf: 10, t: { sweet: 4, umami: 1 }, spr: 'berry',
+      pal: { a: '#ffe08a', b: '#c9a02a', c: '#fff8d0', d: '#f2c94c', e: '#c9902a', f: '#fff0a0', w: '#ffffff' }, desc: '신들이 먹던 과일. 한 입에 하루가 달콤하다.' },
+    { id: 'leviathan', name: '리바이어던 뱃살', real: '리바이어던 고기', cat: 'sea', rar: 7, price: 330, el: 'water', shelf: 2, t: { umami: 4, sweet: 1 }, spr: 'tentacle',
+      pal: { a: '#3a6ab0', b: '#1a3a80', c: '#7aa8e8', w: '#d0e4ff' }, desc: '바다 전체를 먹여 살리는 거대한 뱃살.' },
+    { id: 'dragonheart', name: '용심장', real: '용 고기', cat: 'meat', rar: 8, price: 520, el: 'fire', shelf: 4, t: { umami: 5, spicy: 1 }, spr: 'steak',
+      pal: { a: '#c01a2a', b: '#7a0a14', c: '#f05a6a', w: '#ffd0d6' }, desc: '아직 뛰고 있다.' },
+    { id: 'stardew', role: 'season', name: '별이슬', real: '별이슬', cat: 'spice', rar: 8, price: 480, el: 'light', shelf: 30, t: { sweet: 3, sour: 2 }, spr: 'bottle',
+      pal: { d: '#8ad0f0', w: '#f4fcff', g: '#c9c2b4', c: '#ffffff', k: '#3a6a8a' }, desc: '새벽 별빛이 맺힌 한 방울.' },
+    { id: 'creationsalt', role: 'season', name: '창세의 소금', real: '창세의 소금', cat: 'spice', rar: 9, price: 900, el: 'light', shelf: 99, t: { salty: 4, umami: 2 }, spr: 'crystal',
+      pal: { a: '#fff0c0', b: '#e0b860', c: '#ffffff' }, desc: '세상이 처음 간을 맞출 때 쓴 소금.' },
+    { id: 'worldfruit', name: '세계수 열매', real: '세계수 열매', cat: 'fruit', rar: 9, price: 950, el: 'light', shelf: 7, t: { sweet: 4, sour: 2, umami: 2 }, spr: 'round',
+      pal: { a: '#9ae870', b: '#4a9a3a', c: '#e0ffc0', d: '#f2c94c', e: '#6a4a2a' }, desc: '세계수가 천 년에 한 번 맺는 열매.' },
   ];
 
   // v0.4.0 조리법 삭제. 레시피에는 조리법이 없고, 조리할 때 미니게임이 재료 수만큼(최대 3판) 나온다.
@@ -186,16 +259,52 @@
     { id: 'krakenskewer', name: '화염 크라켄 꼬치', ings: ['kraken', 'onion'], seasons: ['pepper'], avg: 310, spr: 'skewer', pal: P.kraken, hidden: true },
     { id: 'yggbread', name: '세계수 황금빵', ings: ['ygg', 'milk'], seasons: ['honey'], avg: 790, spr: 'bread', pal: P.gold, hidden: true },
     { id: 'dragonomelet', name: '불사조 오믈렛', ings: ['dragonegg', 'milk'], seasons: ['salt'], avg: 1200, spr: 'omelet', pal: P.omelet, hidden: true },
+    // ── v0.5.0 추가 레시피 (등급이 높을수록 귀한 재료) ──
+    { id: 'cornsoup', name: '번개옥수수 수프', ings: ['corn'], avg: 18, spr: 'bowl', pal: P.soupO, hidden: true },
+    { id: 'ricebowl', name: '구름쌀 주먹밥', ings: ['rice'], avg: 14, spr: 'bread', pal: P.bread, hidden: true },
+    { id: 'friedegg', name: '풀닭 달걀말이', ings: ['egg'], avg: 20, spr: 'omelet', pal: P.omelet, hidden: true },
+    { id: 'cabbageroll', name: '양배추 고기말이', ings: ['cabbage', 'boar'], avg: 44, spr: 'plate', pal: P.meat, hidden: true },
+    { id: 'eggrice', name: '달걀 볶음밥', ings: ['rice', 'egg'], avg: 36, spr: 'bowl', pal: P.soupB, hidden: true },
+    { id: 'pumpkinsoup', name: '유령호박 수프', ings: ['pumpkin'], avg: 42, spr: 'bowl', pal: P.soupO, hidden: true },
+    { id: 'shrimpfry', name: '모래새우 튀김', ings: ['shrimp'], avg: 48, spr: 'plate', pal: P.fries, hidden: true },
+    { id: 'cheesepotato', name: '치즈 감자구이', ings: ['potato', 'goatcheese'], avg: 56, spr: 'bread', pal: P.potato, hidden: true },
+    { id: 'soyboar', name: '간장 멧돼지 조림', ings: ['boar'], seasons: ['soy'], avg: 52, spr: 'plate', pal: P.meat, hidden: true },
+    { id: 'garlicchicken', name: '마늘 닭구이', ings: ['cockatrice'], seasons: ['garlic'], avg: 78, spr: 'plate', pal: P.chicken, hidden: true },
+    { id: 'lambroast', name: '구름양 로스트', ings: ['lamb'], avg: 90, spr: 'plate', pal: P.meat, hidden: true },
+    { id: 'eelgrill', name: '번개 장어구이', ings: ['eel'], seasons: ['soy'], avg: 120, spr: 'plate', pal: P.salmon, hidden: true },
+    { id: 'peachtart', name: '복숭아 타르트', ings: ['peach', 'flour'], seasons: ['sugar'], avg: 100, spr: 'pie', pal: P.tart, hidden: true },
+    { id: 'butterbread', name: '버터 들판빵', ings: ['flour', 'butter'], avg: 62, spr: 'bread', pal: P.herbBread, hidden: true },
+    { id: 'gingerlamb', name: '생강 양고기 구이', ings: ['lamb'], seasons: ['ginger'], avg: 118, spr: 'plate', pal: P.fire, hidden: true },
+    { id: 'crabsoup', name: '갑옷게 양파탕', ings: ['crab', 'onion'], avg: 150, spr: 'bowl', pal: P.soupC, hidden: true },
+    { id: 'venisonsteak', name: '달사슴 스테이크', ings: ['venison'], seasons: ['wine'], avg: 190, spr: 'plate', pal: P.meat, hidden: true },
+    { id: 'grapejelly', name: '노을 포도 젤리', ings: ['grape', 'slime'], seasons: ['sugar'], avg: 130, spr: 'jelly', pal: P.jellyR, hidden: true },
+    { id: 'wineboar', name: '와인 멧돼지 찜', ings: ['boar', 'grape'], seasons: ['wine'], avg: 176, spr: 'bowl', pal: P.soupB, hidden: true },
+    { id: 'wyvernwing', name: '와이번 날개 구이', ings: ['wyvern'], seasons: ['ginger'], avg: 230, spr: 'plate', pal: P.chicken, hidden: true },
+    { id: 'mangopudding', name: '망고 푸딩', ings: ['mango', 'milk'], avg: 210, spr: 'jelly', pal: P.jellyW, hidden: true },
+    { id: 'saffronrice', name: '사프란 해물밥', ings: ['rice', 'shrimp', 'crab'], seasons: ['saffron'], avg: 260, spr: 'bowl', pal: P.soupC, hidden: true },
+    { id: 'unicornsteak', name: '유니콘 스테이크', ings: ['unicorn', 'truffle'], seasons: ['wine'], avg: 400, spr: 'plate', pal: P.meat, hidden: true },
+    { id: 'caviartoast', name: '캐비어 토스트', ings: ['caviar', 'flour', 'butter'], avg: 380, spr: 'bread', pal: P.gold, hidden: true },
+    { id: 'phoenixwings', name: '불사조 윙', ings: ['wyvern'], seasons: ['phoenixchili'], avg: 360, spr: 'plate', pal: P.fire, hidden: true },
+    { id: 'starsalad', name: '별조각 샐러드', ings: ['starfruit', 'peach'], seasons: ['moonsalt'], avg: 470, spr: 'bowl', pal: P.soupG, hidden: true },
+    { id: 'griffinroast', name: '그리핀 로스트', ings: ['griffin', 'pumpkin'], seasons: ['moonsalt'], avg: 520, spr: 'plate', pal: P.chicken, hidden: true },
+    { id: 'ambrosiacake', name: '암브로시아 케이크', ings: ['ambrosia', 'flour', 'egg', 'butter'], seasons: ['sugar'], avg: 720, spr: 'pie', pal: P.tart, hidden: true },
+    { id: 'leviathansashimi', name: '리바이어던 사시미', ings: ['leviathan'], seasons: ['soy'], avg: 760, spr: 'plate', pal: P.salmon, hidden: true },
+    { id: 'dragonheartsteak', name: '용심장 스테이크', ings: ['dragonheart', 'minotaur'], seasons: ['stardew'], avg: 1500, spr: 'plate', pal: P.fire, hidden: true },
+    { id: 'creationfeast', name: '창세의 만찬', ings: ['worldfruit', 'dragonegg', 'leviathan'], seasons: ['creationsalt'], avg: 2600, spr: 'plate', pal: P.gold, hidden: true },
   ];
 
-  // 레시피 등급 (발견 시 판정)
+  // 레시피 품질 (발견 시 판정, 10단계). 적정가 배율. (레시피 '등급'은 재료 등급에서 정해지며 core.recTier)
   const RECIPE_GRADES = [
-    { id: 'C', mult: 0.9, w: 25 },
-    { id: 'B', mult: 1.0, w: 30 },
-    { id: 'A', mult: 1.1, w: 22 },
-    { id: 'S', mult: 1.25, w: 13 },
-    { id: 'SS', mult: 1.4, w: 7 },
+    { id: 'F', mult: 0.8, w: 8 },
+    { id: 'E', mult: 0.85, w: 12 },
+    { id: 'D', mult: 0.9, w: 16 },
+    { id: 'C', mult: 0.95, w: 18 },
+    { id: 'B', mult: 1.0, w: 16 },
+    { id: 'A', mult: 1.1, w: 12 },
+    { id: 'S', mult: 1.25, w: 9 },
+    { id: 'SS', mult: 1.4, w: 5 },
     { id: 'SSS', mult: 1.7, w: 3 },
+    { id: 'EX', mult: 2.0, w: 1 },
   ];
 
   // 재료 궁합 (♥ 좋은 짝 / ✕ 나쁜 짝)
@@ -203,6 +312,7 @@
     ['boar', 'potato'], ['salmon', 'salt'], ['cockatrice', 'herb'], ['apple', 'flour'], ['milk', 'slime'],
     ['pepper', 'boar'], ['mushroom', 'milk'], ['kraken', 'pepper'], ['strawberry', 'milk'], ['minotaur', 'truffle'],
     ['honey', 'cockatrice'], ['clam', 'onion'], ['ygg', 'honey'], ['dragonegg', 'milk'], ['carrot', 'onion'],
+    ['lamb', 'ginger'], ['venison', 'wine'], ['egg', 'rice'], ['crab', 'onion'], ['potato', 'goatcheese'], ['eel', 'soy'], ['wyvern', 'phoenixchili'], ['unicorn', 'truffle'], ['flour', 'butter'], ['starfruit', 'peach'],
   ];
   const BAD_PAIRS = [
     ['pepper', 'strawberry'], ['pepper', 'honey'], ['salmon', 'apple'], ['slime', 'boar'], ['truffle', 'strawberry'],
@@ -218,7 +328,7 @@
     umami: { name: '감칠맛 폭탄', mult: 1.4, desc: '감칠맛 6 이상' },
     elem4: { name: '사원소 조화', mult: 1.5, desc: '원소 4종 이상' },
     elem5: { name: '오원소 조화', mult: 3.0, desc: '원소 5종 이상' },
-    luxury: { name: '고급 식탁', mult: 2.5, desc: '모든 재료가 희귀 이상' },
+    luxury: { name: '고급 식탁', mult: 2.5, desc: '모든 재료가 희귀(4등급) 이상' },
     lightdark: { name: '빛과 어둠', mult: 4.0, desc: '빛 + 어둠: 반반 확률로 대성공 또는 괴식' },
     weird: { name: '괴식', mult: 0.3, desc: '나쁜 짝 2쌍 이상 (오크는 오히려 좋아함)' },
   };
@@ -318,22 +428,18 @@
     { id: 'suspicious', type: 'choice', w: 5, title: '수상한 상인', text: '"용의 눈물"이라는 병을 150G에 팔겠다고 한다. 진품이면 전설 재료가 들어 있다는데…' },
   ];
 
-  // 주간 트렌드 (v0.4.0): '구성 재료'와 '맛' 두 가지를 모두 갖춘 요리만 유행에 올라탄다.
-  //   main = 구성 재료 조건 ({ cat } 종류 또는 { ing } 특정 재료), taste/min = 요리 전체 맛 합계가 min 이상
+  // 유행 (v0.5.0): 여러 개가 동시에 돌고, 각각 '재료 종류 / 특정 재료 / 맛' 중 한 가지 조건만 갖는다. 기간(2~4일)이 지나면 새 유행으로 바뀐다.
+  //   kind: 'cat' 그 종류의 구성 재료가 들어간 요리 / 'ing' 그 재료가 들어간 요리 / 'taste' 요리 전체 맛 합계가 min 이상
+  const TREND_CATS = [['meat', '고기 축제'], ['sea', '해산물 붐'], ['veg', '채소 주간'], ['fruit', '과일 열풍'], ['grain', '곡물 열풍'], ['dairy', '유제품 열풍']];
+  const TREND_INGS = ['potato', 'boar', 'onion', 'carrot', 'cockatrice', 'salmon', 'mushroom', 'apple', 'milk', 'strawberry', 'egg', 'rice', 'pumpkin', 'peach'];
+  const TREND_TASTES = [['spicy', 2, '매운맛 열풍'], ['sweet', 3, '달콤한 맛 열풍'], ['salty', 2, '짭짤한 맛 열풍'], ['sour', 2, '새콤한 맛 열풍'], ['bitter', 1, '쌉싸름한 맛 열풍'], ['umami', 4, '감칠맛 열풍']];
   const TRENDS = [
-    { id: 'spicymeat', name: '매운 고기 열풍', main: { cat: 'meat' }, mainLabel: '고기', taste: 'spicy', min: 2 },
-    { id: 'soursea', name: '새콤 해산물 붐', main: { cat: 'sea' }, mainLabel: '해산물', taste: 'sour', min: 2 },
-    { id: 'sweetfruit', name: '달콤 과일 디저트 열풍', main: { cat: 'fruit' }, mainLabel: '과일', taste: 'sweet', min: 3 },
-    { id: 'saltypotato', name: '짭짤 감자 주간', main: { ing: 'potato' }, mainLabel: '땅굴감자', taste: 'salty', min: 2 },
-    { id: 'sweetbread', name: '달콤 빵 열풍', main: { cat: 'grain' }, mainLabel: '곡물', taste: 'sweet', min: 2 },
-    { id: 'herbveg', name: '향긋 채소 주간 (엘프 환영)', main: { cat: 'veg' }, mainLabel: '채소', taste: 'bitter', min: 1 },
+    ...TREND_CATS.map(([cat, name]) => ({ id: `cat-${cat}`, kind: 'cat', cat, name, label: `${CATS[cat]} 재료` })),
+    ...TREND_INGS.map((id) => { const it = INGREDIENTS.find((x) => x.id === id); return { id: `ing-${id}`, kind: 'ing', ing: id, name: `${it.name} 열풍`, label: it.name }; }),
+    ...TREND_TASTES.map(([taste, min, name]) => ({ id: `taste-${taste}`, kind: 'taste', taste, min, name, label: `${TASTES[taste]} ${min} 이상` })),
   ];
-  // 요일별 트렌드 단계: 태동 → 유행 → 과열
-  const TREND_PHASES = [
-    { name: '태동', mult: 1.2 }, { name: '태동', mult: 1.2 },
-    { name: '유행', mult: 1.5 }, { name: '유행', mult: 1.5 }, { name: '유행', mult: 1.5 },
-    { name: '과열', mult: 1.25 }, { name: '과열', mult: 1.25 },
-  ];
+  // 유행 단계: 시작 첫날 태동, 마지막 날(기간 3일 이상) 과열, 나머지 유행
+  const TREND_PHASES = { 태동: 1.2, 유행: 1.5, 과열: 1.25 };
 
   const TITLES = [
     { id: 'firstday', name: '신장개업', desc: '첫 장사를 마쳤다' },
@@ -374,17 +480,22 @@
     feverSeconds: 15, feverNeed: 5, feverMult: 2,   // v0.1.1: 20초 → 15초. 게이지는 PERFECT +1 / GOOD 유지 / MISS 초기화 (main.js onGrade)
     basicMargin: 1.3,         // 기본 제안가 = 원가 × 1.3
     seats: 4, menuSlots: 4, relicSlots: 5,
-    marketSpecialSlots: 6,
+    marketSpecialSlots: 8,
     rerollBase: 10, rerollStep: 10,
     relicRerollBase: 15, relicRerollStep: 10,
     mutationChance: 0.02,
     eventChance: 0.7,
     staffWage: 25, staffCookSeconds: 7,
-    masteryThresholds: [5, 15, 30, 50, 80],
     patentDays: 7, patentMult: 1.3,
     // v0.3.0
     stockBuffer: 1.1,             // 장보기 계획: 예상 손님 × 1.1 을 메뉴 수로 나눈 만큼 요리별로 준비
     startGift: [['potato', 10]],  // 개업 선물 (시작 메뉴 '구운 땅굴감자' 재료)
+    // v0.5.0
+    trendCount: 3, trendDur: [2, 4], trendCombo: 0.15,   // 동시 유행 수, 기간(일), 유행이 겹칠 때 추가 배율
+    masteryMax: 10,                                        // 숙련도 강화 최대 레벨
+    enhanceChance: [0.9, 0.85, 0.75, 0.65, 0.55, 0.45, 0.35, 0.28, 0.2, 0.12],   // 레벨 n → n+1 성공 확률
+    enhancePity: 0.05,                                     // 실패가 쌓일 때마다 다음 시도 성공 확률 +5%p
+    masteryPrice: 0.03, masteryZone: 0.04,                 // 숙련 1레벨당 적정가 +3%, 조리 판정 범위 +4%
     // v0.4.0
     idleGap: 5,                   // 손님이 없을 때 다음 손님까지 최대 이만큼(장사 시간 초)만 쉰다. 더 길면 건너뛴다
     clueChance: 0.2,              // 손님이 주문하러 올 때 단서를 흘릴 확률

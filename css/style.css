@@ -545,3 +545,41 @@ input[type=number] { width: 92px; }
 .clue-q { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 4px;
   border: 2px dashed #b9a98c; border-radius: 6px; color: #8a7a5a; font-weight: 700; font-size: 12px; }
 .lab { flex-wrap: wrap; }
+
+/* ───── v0.5.0 등급 10단계 · 재료 특성 · 유행 강조 · 숙련 강화 ───── */
+.slot.rar-1 { border-color: #5aa23c; } .slot.rar-2 { border-color: #2f9a8a; } .slot.rar-3 { border-color: #2f6fd0; }
+.slot.rar-4 { border-color: #6a4fd0; background: inherit; animation: none; }
+.slot.rar-5 { border-color: #9446cc; background: #f0e0fa; animation: none; }
+.slot.rar-6 { border-color: #d0489a; background: #fde0f0; }
+.slot.rar-7 { border-color: #e0801f; background: #fde0b0; }
+.slot.rar-8 { border-color: #e0453a; background: #fdd8d0; animation: myth 2.4s steps(6) infinite; }
+.slot.rar-9 { border-color: #c8a000; background: #fff0a0; animation: myth 1.6s steps(6) infinite; }
+.rar-b-1 { border-color: #5aa23c; } .rar-b-2 { border-color: #2f9a8a; } .rar-b-3 { border-color: #2f6fd0; } .rar-b-4 { border-color: #6a4fd0; }
+.rar-b-5 { border-color: #9446cc; } .rar-b-6 { border-color: #d0489a; } .rar-b-7 { border-color: #e0801f; } .rar-b-8 { border-color: #e0453a; } .rar-b-9 { border-color: #c8a000; }
+.tierb { display: inline-block; padding: 0 6px; margin-right: 2px; font-size: 11px; font-weight: 700; line-height: 16px; color: #fff; background: var(--c, #8f8577); border: 2px solid rgba(58,36,22,.6); vertical-align: middle; }
+.g-F { background: #c8bcae; } .g-E { background: #d0c4b0; } .g-D { background: #d8c8b8; } .g-B { background: #e0d0b0; } .g-EX { background: linear-gradient(90deg, #f2c94c, #f08ac0, #8ad0f0); }
+
+.slot.hot { box-shadow: 0 0 0 3px #ffd23c, 0 0 10px 2px rgba(255,170,30,.8); }
+.slot .hotmark { position: absolute; right: -2px; top: -6px; font-style: normal; font-size: 10px; font-weight: 700; line-height: 14px; padding: 0 3px; color: #fff; background: #e0562a; border: 2px solid #7a2a10; }
+.traits { display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0; }
+.tr { font-size: 11px; line-height: 16px; padding: 0 5px; background: #efe2c4; border: 2px solid #c9b08a; color: #4a3a22; white-space: nowrap; }
+.tr.role-m { background: #d8ecc0; border-color: #8ab060; } .tr.role-s { background: #f8dcc0; border-color: #d09860; }
+.tr.el { background: #dde8f4; border-color: #9ab0c8; } .tr.none { opacity: .6; }
+.tr.t-spicy { background: #fbd0c4; border-color: #e0785a; } .tr.t-sweet { background: #fbe0ec; border-color: #e098b8; }
+.tr.t-salty { background: #d8e8f8; border-color: #88a8d0; } .tr.t-sour { background: #f4f0b8; border-color: #c8c060; }
+.tr.t-bitter { background: #d8e4cc; border-color: #90a878; } .tr.t-umami { background: #f0dcc0; border-color: #c09860; }
+.tr.hot { background: #ffd23c; border-color: #e0562a; color: #5a1a00; font-weight: 700; box-shadow: 0 0 6px rgba(255,170,30,.9); }
+.hot-line { color: #c0400a; font-weight: 700; }
+.note.trend { border-left: 6px solid #e0b030; } .note.trend.ph-과열 { border-left-color: #e0562a; } .note.trend.ph-태동 { border-left-color: #7ab0e0; }
+
+.pick-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.pick-card { display: flex; gap: 8px; align-items: center; text-align: left; font: inherit; color: inherit; padding: 4px 6px; background: var(--card); border: 2px solid #d8b07a; cursor: pointer; }
+.pick-card.picked { box-shadow: 0 0 0 3px var(--gold); background: #fff4c8; }
+.pick-card .pc-txt { display: grid; min-width: 0; }
+
+.enh-list { display: grid; gap: 8px; }
+.pips { display: flex; gap: 3px; margin: 6px 0; }
+.pip { width: 18px; height: 8px; background: #d8c8a8; border: 2px solid #8a6a3a; }
+.pip.on { background: #f2c94c; border-color: #b8862a; }
+.enh-cost { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0; font-size: 13px; }
+.enh-chance { margin: 4px 0; } .enh-msg { margin: 6px 0 0; font-weight: 700; }
