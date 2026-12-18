@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<!-- VERSION: v0.1.0 — 2026-12-18 — 웹 테스트 버전 첫 빌드 -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이세계 식당</title>
+<meta name="claude:search" content="이세계에서 작은 식당을 운영하는 픽셀 아트 경영 게임의 웹 테스트 버전. 아침에 시장에서 판타지 재료를 사고 메뉴 가격을 정한 뒤, 장사 중에는 타이밍·박자·룬 입력 미니게임으로 직접 요리하고 밤에 정산한다. 따뜻한 나무 판자와 양피지 느낌의 아늑한 농장 생활 게임풍 UI, 족보 배율 정산 연출, 레시피 연구와 주간 빚 상환이 있다. 요리 타이쿤, 식당 경영 시뮬레이션, 판타지 쿠킹 게임.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="sign"><b>이세계 식당</b><span id="h-day">1주차 · 1일째 (월)</span></div>
+    <div class="hud-stats">
+      <span class="pill phase" id="h-phase">준비 시간</span>
+      <span class="pill clock" id="h-clock">08:30</span>
+      <span class="pill gold" title="소지금"><span id="hud-ic-gold"></span><b id="h-gold">500</b>G</span>
+      <span class="pill" title="평판 (0~5)"><span id="hud-ic-rep"></span><b id="h-rep">2.5</b></span>
+      <span class="pill" title="수정구 팔로워"><span id="hud-ic-fol"></span><b id="h-fol">0</b></span>
+      <span class="pill loan" title="이번 주 빚 상환"><span id="hud-ic-loan"></span><span id="h-loan">D-6 · 300G</span></span>
+      <button class="btn sm" id="b-sound" type="button" data-act="toggleSound" aria-pressed="true">소리 켬</button>
+      <button class="btn sm" id="b-log" type="button" data-act="toggleLog">기록</button>
+      <button class="btn sm ghost" type="button" data-act="title">타이틀</button>
+    </div>
+  </header>
+  <main id="main">
+    <section id="stage" aria-label="식당 화면">
+      <div class="frame">
+        <canvas id="scene" width="256" height="144" aria-label="식당 내부. 손님을 누르면 그 손님의 요리를 시작합니다"></canvas>
+        <div id="banner" class="banner"></div>
+        <div id="breakdown" class="breakdown" hidden></div>
+      </div>
+      <div class="sysfeed" id="sysfeed"><b>시스템 창</b><ol id="feed"></ol></div>
+    </section>
+    <section id="panel"></section>
+  </main>
+</div>
+<div id="modal" hidden></div>
+<div id="toasts" aria-live="polite"></div>
+<aside id="logbox" hidden>
+  <div class="log-head">
+    <b>진행 기록</b>
+    <label for="log-level">상세도</label>
+    <select id="log-level"><option>DEBUG</option><option selected>INFO</option><option>WARN</option></select>
+    <button class="btn sm" type="button" data-act="logCopy">복사</button>
+    <button class="btn sm" type="button" data-act="toggleLog">닫기</button>
+  </div>
+  <pre id="log-pre"></pre>
+</aside>
+<script src="js/data.js"></script>
+<script src="js/core.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/minigames.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
