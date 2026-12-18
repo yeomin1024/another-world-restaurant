@@ -1,4 +1,5 @@
-/* VERSION: v0.1.1 — 2026-12-18 — 토스트 위치(넓은 화면은 시스템 창으로 대체), 좁은 화면 HUD·탭 정리, 결산 통계 3열
+/* VERSION: v0.2.0 — 2026-12-18 — 튜토리얼 대화창·강조 테두리, 새 게임 창 체크 상자
+   v0.1.1: 토스트 위치(넓은 화면은 시스템 창으로 대체), 좁은 화면 HUD·탭 정리, 결산 통계 3열
    v0.1.0: 나무 판자·양피지 픽셀 UI (밝은/어두운 테마 모두 같은 게임 팔레트) */
 :root {
   color-scheme: light;
@@ -443,6 +444,38 @@ input[type=number] { width: 92px; }
   #hud .btn.sm { min-height: 32px; font-size: 13px; padding: 2px 8px; }
   .tabs { flex-wrap: wrap; row-gap: 0; }
   .tab { font-size: 14px; padding: 6px 10px; min-height: 40px; }
+}
+/* ── v0.2.0 튜토리얼 ── 모달(50)보다 아래, 장면·패널보다 위 */
+#tut { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+#tut[hidden], .tut-spot[hidden] { display: none; }
+.tut-spot {
+  position: fixed; border: 3px solid #ffe27a; pointer-events: none;
+  box-shadow: 0 0 0 9999px rgba(20,12,6,.42), 0 0 0 6px rgba(255,226,122,.35);
+  transition: left .18s, top .18s, width .18s, height .18s;
+  animation: tutpulse 1.2s steps(2) infinite;
+}
+@keyframes tutpulse { 50% { border-color: #fff6c8; box-shadow: 0 0 0 9999px rgba(20,12,6,.42), 0 0 0 9px rgba(255,226,122,.2); } }
+.tut-box {
+  position: fixed; pointer-events: auto; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start;
+  padding: 12px 14px; background: var(--paper); color: var(--ink);
+  border: 3px solid var(--wood-dd); box-shadow: inset 0 0 0 4px var(--wood-l), inset 0 0 0 6px var(--wood-d), 0 6px 0 rgba(0,0,0,.35);
+  max-width: 760px;
+}
+.tut-face { padding: 6px; background: #f3d9a8; border: 3px solid var(--wood-dd); box-shadow: inset -3px -3px 0 #d9b479; line-height: 0; }
+.tut-name { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.tut-name b { color: #8a4a1a; font-size: 16px; }
+.tut-step { font-size: 13px; color: var(--ink2); }
+.tut-pause { font-style: normal; font-size: 12px; padding: 1px 6px; background: #3a5a8a; color: #e8f0ff; }
+.tut-text { margin: 6px 0 8px; font-size: 16px; line-height: 1.55; min-height: 3.1em; cursor: pointer; }
+.tut-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.tut-actions .btn[hidden] { display: none; }
+.check { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 12px 0 4px; font-size: 15px; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: #6aa83a; }
+.check small { flex-basis: 100%; padding-left: 28px; }
+@media (max-width: 600px) {
+  .tut-box { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; }
+  .tut-face { display: none; }
+  .tut-text { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

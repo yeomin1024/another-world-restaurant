@@ -1,4 +1,5 @@
-// VERSION: v0.1.0 — 2026-12-18 — 웹 테스트 버전 첫 빌드: 문자 격자 → 픽셀 스프라이트 (자동 외곽선·황금 변이·손님 생성)
+// VERSION: v0.2.0 — 2026-12-18 — 튜토리얼 안내역 고양이 얼굴(catface) 추가
+// v0.1.0: 문자 격자 → 픽셀 스프라이트 (자동 외곽선·황금 변이·손님 생성)
 // 모든 그림은 이 파일에서 직접 그린 오리지널 픽셀 아트다. 외부 이미지 없음.
 // 격자 글자 = 팔레트 키, '.' = 투명, 's' = 외곽선을 두르지 않는 픽셀(김·반짝이).
 (function () {
@@ -43,6 +44,8 @@
     heart: ['.aa..aa.', 'acaaaaab', 'acaaaaab', '.aaaaab.', '..aaab..', '...ab...'],
     orb: ['..aaaa..', '.acaaab.', 'acaaaaab', 'aaaaaaab', '.aaaaab.', '..bbbb..', '.dddddd.'],
     bag: ['...bb...', '..b..b..', '...bb...', '.caaaab.', 'caaaaaab', 'aaacaaab', 'aaaaaabb', '.bbbbbb.'],
+    // v0.2.0 튜토리얼 안내역 '수호묘 치즈' 얼굴 (장면 속 잠자는 고양이와 같은 털색)
+    catface: ['.a............a.', '.aa..........aa.', '.aba........aba.', '.abaa.dddd.aaba.', '.aaaaaadaaaaaaa.', 'aaaaaaaaaaaaaaaa', 'daakwaaaaaaakwad', 'aaakkaaaaaaakkaa', 'daaaacceeccaaaad', 'aaaaccccccccaaaa', '.aaacckcckccaaa.', '..aaaccccccaaa..', '...aaaaaaaaaa...', '..s..........s..'],
     question: ['..aaaa..', '.aa..aa.', '.....aa.', '....aa..', '...aa...', '...aa...', '........', '...aa...'],
   };
 
@@ -54,6 +57,7 @@
     orb: { a: '#8ad0f0', b: '#3a8ab0', c: '#ffffff', d: '#8a5a2a' },
     bag: { a: '#c9a070', b: '#8a6a3a', c: '#e8d0a0' },
     question: { a: '#c9b08a' },
+    catface: { a: '#e8923a', b: '#f4b0a0', c: '#ffe2b8', d: '#c06a20', e: '#e0607a' },
   };
   const GOLD_PAL = { a: '#f2c94c', b: '#b8862a', c: '#fff4b0', d: '#e8b030', e: '#a07818', f: '#fff0a0', w: '#fff8d8', k: '#7a5218' };
 

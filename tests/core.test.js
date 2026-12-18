@@ -1,4 +1,5 @@
-// VERSION: v0.1.1 — 2026-12-18 — 상환액 테스트를 새 일정(800/1500…)에 맞춤. 실행: node --test tests/core.test.js
+// VERSION: v0.2.0 — 2026-12-18 — 튜토리얼 단계 정의 점검 추가. 실행: node --test tests/core.test.js
+// v0.1.1: 상환액 테스트를 새 일정(800/1500…)에 맞춤
 // v0.1.0: 핵심 로직 단위 테스트
 'use strict';
 const test = require('node:test');
@@ -138,4 +139,24 @@ test('v0.1.1 피버 게이지: PERFECT +1 · GOOD 유지 · MISS 초기화 · �
   assert.equal(C.feverStep(3, 0, 'M', 5).combo, 0);
   r = C.feverStep(2, 7.5, 'P', 5);
   assert.equal(r.combo, 2); assert.equal(r.triggered, false);
+});
+
+// v0.2.0 튜토리얼 단계 정의 점검 (브라우저 없이 정의만 확인)
+test('v0.2.0 튜토리얼 단계: id 중복 없음 · 넘어가는 방법이 하나씩 · 단계 이름 유효', () => {
+  global.window = global.window || {};
+  require('../js/tutorial.js');
+  const STEPS = global.window.AWR_TUT.STEPS;
+  assert.ok(STEPS.length >= 10);
+  assert.equal(new Set(STEPS.map((s) => s.id)).size, STEPS.length);
+  for (const s of STEPS) {
+    assert.ok(['prep', 'service', 'night'].includes(s.phase), `${s.id} phase`);
+    const ways = [!!s.next, typeof s.until === 'function'].filter(Boolean).length;
+    assert.equal(ways, 1, `${s.id}: next 또는 until 중 정확히 하나`);
+    if (s.wait) assert.equal(typeof s.until, 'function', `${s.id}: wait 단계는 until 필요`);
+    if (!s.wait) assert.equal(typeof s.text, 'function', `${s.id}: 대사 필요`);
+  }
+  assert.ok(STEPS[STEPS.length - 1].next, '마지막 단계는 다음 버튼으로 끝남');
+  // 순서: 준비 → 장사 → 정산 → 다음 날 준비
+  const order = STEPS.map((s) => s.phase).filter((p, i, a) => p !== a[i - 1]);
+  assert.deepEqual(order, ['prep', 'service', 'night', 'prep']);
 });

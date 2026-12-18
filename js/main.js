@@ -1,4 +1,5 @@
-// VERSION: v0.1.1 — 2026-12-18 — 피버 게이지 규칙(onGrade), 주문표 부분 갱신(updateService), 자동 조리 디버그 훅(DBG.auto)
+// VERSION: v0.2.0 — 2026-12-18 — 첫 플레이 튜토리얼 연결(TUT: 시작·건너뛰기·장사 중 일시정지), 타이틀 상환 안내를 실제 일정에서 계산
+// v0.1.1: 피버 게이지 규칙(onGrade), 주문표 부분 갱신(updateService), 자동 조리 디버그 훅(DBG.auto)
 // v0.1.0: 게임 흐름(준비→장사→정산)·화면·입력·저장
 // 연구/학습용 프로토타입이다. 상태 G는 순수 JSON이라 저장·핫리로드에 그대로 쓴다.
 (function () {
@@ -6,7 +7,7 @@
   const D = window.AWR_DATA, C = window.AWR_CORE, S = window.AWR_SPR, SC = window.AWR_SCENE, MG = window.AWR_MG, AU = window.AWR_AUDIO;
   const { Log, ING, REC } = C;
   const B = D.BAL;
-  const VERSION = 'v0.1.0';
+  const VERSION = 'v0.2.0';
   const SAVE_KEY = 'awr.save.v1';
   const PREF_KEY = 'awr.prefs.v1';
   const $ = (s) => document.querySelector(s);
@@ -16,7 +17,8 @@
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let G = null;
-  const ui = { tab: 'market', sel: [], research: null, panelMode: null, ticketSig: '', bdQ: [], bdBusy: false, logOpen: false };
+  let TUT = null; // 튜토리얼 (boot에서 생성, js/tutorial.js)
+  const ui = { tab: 'market', sel: [], research: null, panelMode: null, ticketSig: '', bdQ: [], bdBusy: false, logOpen: false, tutDone: false };
 
   // ───────────────────────── 공통 조각 ─────────────────────────
   const ic = (name, pal, size) => S.img(S.icon(name, pal), size || 16, 'ic');
@@ -355,9 +357,14 @@
   A.sleep = () => sleep();
   A.newGame = () => {
     const raw = $('#seed-in') ? $('#seed-in').value.trim() : '';
+    const withTut = $('#tut-in') ? $('#tut-in').checked : !ui.tutDone;
     closeModal();
     newGame(raw ? parseInt(raw, 10) : NaN);
+    Log.info('INIT', '튜토리얼 설정', { tutorial: withTut });
+    if (withTut) { TUT.start(); render(); }
   };
+  A.tutNext = () => TUT.next();
+  A.tutSkip = () => TUT.skip();
   A.continue = () => { const s = loadSave(); closeModal(); if (s) { G = s; Log.info('INIT', '저장 불러오기', { day: G.day, gold: G.gold, seed: G.seed }); resume(); render(); } };
   A.title = () => {
     if (!G || G.phase === 'over') { showTitle(); return; }
@@ -834,7 +841,7 @@
     else { const b = D.BOSSES.find((x) => x.id === G.boss); chips.push(`<span class="note">일요일 보스 예고 · ${b.name}</span>`); }
     if (G.buffs.criticDays > 0) chips.push(`<span class="note ev-good">미식 마도사의 극찬 · 손님 ×1.6 (${G.buffs.criticDays}일)</span>`);
     if (G.priceMods.length) chips.push(`<span class="note">시세 변동 · ${G.priceMods.map((p) => `${D.CATS[p.cat]} ×${p.mult} (${p.days}일)`).join(', ')}</span>`);
-    const tip = G.day === 1 ? '<p class="tip">처음이라면: 시장에서 재료를 사고 → 메뉴판에서 가격을 확인한 뒤 → 장사 시작. 장사 중에는 주문표를 눌러 직접 조리합니다.</p>' : '';
+    const tip = G.day === 1 && !G.tut ? '<p class="tip">처음이라면: 시장에서 재료를 사고 → 메뉴판에서 가격을 확인한 뒤 → 장사 시작. 장사 중에는 주문표를 눌러 직접 조리합니다.</p>' : '';
     return `<div class="notes">${chips.join('')}</div>${tip}`;
   }
   function startSummary() {
@@ -1125,12 +1132,13 @@
     catch (e) { Log.warn('SAVE', '저장 실패: 브라우저 저장소를 쓸 수 없어요. 새로고침하면 진행이 사라집니다', { err: e.message }); }
   }
   function loadSave() { try { const raw = localStorage.getItem(SAVE_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
-  function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ sound: AU.on, log: Log.levelName() })); } catch (e) { /* 무시 */ } }
+  function savePrefs() { try { localStorage.setItem(PREF_KEY, JSON.stringify({ sound: AU.on, log: Log.levelName(), tutDone: ui.tutDone })); } catch (e) { /* 무시 */ } }
   function applyPrefs() {
     try {
       const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
       if (typeof p.sound === 'boolean') AU.on = p.sound;
       if (p.log) Log.setLevel(p.log);
+      ui.tutDone = !!p.tutDone;
     } catch (e) { /* 무시 */ }
     $('#log-level').value = Log.levelName();
   }
@@ -1145,12 +1153,14 @@
   function showTitle() {
     MG.abort();
     G = null; ui.panelMode = null;
+    if (TUT) TUT.hide();
     $('#panel').innerHTML = '<div class="panel-empty"><p>문을 열 준비가 되면 시작하세요.</p></div>';
     const s = loadSave();
     modal({
       title: '이세계 식당 <small>신장개업</small>',
-      body: '<p>이세계 변두리에 작은 식당을 열었다. 상인 길드에서 빌린 돈은 이자까지 5주에 걸쳐 갚아야 한다 (주마다 300 → 1,700G).</p>' +
+      body: `<p>이세계 변두리에 작은 식당을 열었다. 상인 길드에서 빌린 돈은 이자까지 ${D.LOAN_SCHEDULE.length}주에 걸쳐 갚아야 한다 (주마다 ${fmt(D.LOAN_SCHEDULE[0])} → ${fmt(D.LOAN_SCHEDULE[D.LOAN_SCHEDULE.length - 1])}G).</p>` +
         '<ul class="how"><li>아침: 시장에서 재료를 사고, 메뉴판 가격을 정하고, 연구로 새 레시피를 찾는다</li><li>장사: 주문표를 눌러 직접 조리한다. <kbd>Space</kbd> 타이밍, <kbd>←↑→↓</kbd> 룬 입력, 숫자키로 주문 선택</li><li>밤: 정산하고 잠들면 저장된다. 일요일엔 규칙을 비트는 보스 손님이 온다</li></ul>' +
+        `<label class="check"><input type="checkbox" id="tut-in"${ui.tutDone ? '' : ' checked'}> 튜토리얼 보기 <small class="muted">${ui.tutDone ? '이미 마쳤거나 건너뛰었어요' : '처음이라면 추천해요 · 언제든 건너뛸 수 있어요'}</small></label>` +
         '<label class="field">시드 (선택) <input id="seed-in" inputmode="numeric" placeholder="비우면 무작위"></label>' +
         `<p class="muted">웹 테스트 버전 ${VERSION} · 모든 그림과 소리는 코드로 만든 오리지널입니다.</p>`,
       actions: [{ label: '새로 시작', act: 'newGame', cls: 'go' }].concat(s ? [{ label: `이어하기 (${s.day}일째 · ${fmt(s.gold)}G)`, act: 'continue' }] : []),
@@ -1166,6 +1176,7 @@
       if (!fn) return;
       AU.init();
       fn(b.dataset, e);
+      if (TUT && G) TUT.sync();
     });
     document.addEventListener('input', (e) => {
       const el = e.target;
@@ -1206,17 +1217,17 @@
   }
   // 테스트·디버그용: 콘솔에서 AWR_DEBUG.state()로 상태를 보고, speed로 시간을 빨리 돌릴 수 있다
   // 콘솔용 디버그 훅. auto에 (step) => 'P'|'G'|'M' 함수를 넣으면 주문을 자동 조리한다(밸런스 시뮬레이션 전용).
-  const DBG = { speed: 1, auto: null, state: () => G, cook: (tid) => cook(tid), sleep: () => sleep(), act: (name, d) => A[name] && A[name](d || {}) };
+  const DBG = { speed: 1, auto: null, tut: () => TUT, state: () => G, cook: (tid) => cook(tid), sleep: () => sleep(), act: (name, d) => A[name] && A[name](d || {}) };
   window.AWR_DEBUG = DBG;
   let last = performance.now(), uiT = 0;
   function frame(now) {
     const dt = Math.min(0.1, (now - last) / 1000) * DBG.speed;
     last = now;
     try {
-      if (G && G.phase === 'service' && G.svc) tick(dt);
+      if (G && G.phase === 'service' && G.svc && !TUT.paused()) tick(dt);
       SC.render(view());
       uiT += dt;
-      if (uiT > 0.2 && G) { uiT = 0; updateHUD(); if (G.phase === 'service') updateService(); }
+      if (uiT > 0.2 && G) { uiT = 0; updateHUD(); if (G.phase === 'service') updateService(); TUT.sync(); }
     } catch (err) {
       Log.warn('LOOP', '프레임 처리 중 오류', { err: err.message, phase: G && G.phase });
       console.error(err);
@@ -1230,6 +1241,20 @@
     $('#hud-ic-fol').innerHTML = ic('orb', null, 18);
     $('#hud-ic-loan').innerHTML = ic('bag', null, 18);
     applyPrefs();
+    TUT = window.AWR_TUT.create({
+      G: () => G,
+      tab: () => ui.tab,
+      setTab: (id) => { if (ui.tab !== id) { ui.tab = id; render(); } },
+      loanText: () => `${fmt(C.loanDue({ ...G, day: Math.ceil(G.day / 7) * 7 }))}G`,
+      face: () => S.img(S.icon('catface'), 72, 'tut-img'),
+      log: Log,
+      reduced,
+      onDone: (reason) => {
+        ui.tutDone = true; savePrefs();
+        toast(reason === 'skip' ? '튜토리얼을 건너뛰었어요. 새 게임을 시작할 때 다시 켤 수 있어요.' : '튜토리얼을 마쳤어요! 이제 식당은 주인님 거예요.', 'title');
+        render();
+      },
+    });
     bindEvents();
     requestAnimationFrame(frame);
     if (data && data.G) { G = data.G; ui.tab = data.tab || 'market'; Log.info('INIT', '핫리로드로 이어서 진행', { day: G.day, phase: G.phase }); resume(); render(); }

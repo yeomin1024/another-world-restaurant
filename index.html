@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- VERSION: v0.1.1 — 2026-12-18 — HUD 상환액 초기 표시 800G (v0.1.0: 첫 빌드) -->
+<!-- VERSION: v0.2.0 — 2026-12-18 — 튜토리얼 대화창(#tut)과 js/tutorial.js 추가 (v0.1.1: HUD 상환액 800G, v0.1.0: 첫 빌드) -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -37,6 +37,20 @@
     <section id="panel"></section>
   </main>
 </div>
+<div id="tut" hidden>
+  <div class="tut-spot" hidden></div>
+  <div class="tut-box" role="dialog" aria-label="튜토리얼" aria-live="polite">
+    <div class="tut-face"></div>
+    <div class="tut-main">
+      <div class="tut-name"><b>수호묘 치즈</b><span class="tut-step"></span><em class="tut-pause" hidden>시간 멈춤</em></div>
+      <p class="tut-text"></p>
+      <div class="tut-actions">
+        <button class="btn sm ghost" type="button" data-act="tutSkip">건너뛰기</button>
+        <button class="btn sm go" type="button" data-act="tutNext">다음 ▶</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="modal" hidden></div>
 <div id="toasts" aria-live="polite"></div>
 <aside id="logbox" hidden>
@@ -55,6 +69,7 @@
 <script src="js/audio.js"></script>
 <script src="js/scene.js"></script>
 <script src="js/minigames.js"></script>
+<script src="js/tutorial.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
