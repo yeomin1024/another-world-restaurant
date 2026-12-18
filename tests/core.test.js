@@ -1,4 +1,5 @@
-// VERSION: v0.1.0 — 2026-12-18 — 핵심 로직 단위 테스트 (node --test tests/)
+// VERSION: v0.1.1 — 2026-12-18 — 상환액 테스트를 새 일정(800/1500…)에 맞춤. 실행: node --test tests/core.test.js
+// v0.1.0: 핵심 로직 단위 테스트
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -123,7 +124,18 @@ test('불운 보정: 나쁜 이벤트가 2번 이어지면 다음엔 나쁜 이�
 test('상환금: 주차마다 오르고 밀린 금액이 더해진다', () => {
   const g = newState();
   g.day = 7; g.loan = { carry: 0 };
-  assert.equal(C.loanDue(g), 300);
+  assert.equal(C.loanDue(g), 800);
   g.day = 14; g.loan.carry = 360;
-  assert.equal(C.loanDue(g), 860);
+  assert.equal(C.loanDue(g), 1860);
+});
+
+test('v0.1.1 피버 게이지: PERFECT +1 · GOOD 유지 · MISS 초기화 · 피버 중 적립 없음', () => {
+  let c = 0, fired = 0;
+  for (const gr of ['P', 'G', 'P', 'G', 'P', 'P']) { const r = C.feverStep(c, 0, gr, 5); c = r.combo; fired += r.triggered; }
+  assert.equal(c, 4); assert.equal(fired, 0);
+  let r = C.feverStep(c, 0, 'P', 5);
+  assert.equal(r.triggered, true); assert.equal(r.combo, 0);
+  assert.equal(C.feverStep(3, 0, 'M', 5).combo, 0);
+  r = C.feverStep(2, 7.5, 'P', 5);
+  assert.equal(r.combo, 2); assert.equal(r.triggered, false);
 });

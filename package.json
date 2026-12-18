@@ -1,0 +1,11 @@
+{
+  "name": "another-world-restaurant",
+  "version": "0.1.1",
+  "private": true,
+  "description": "이세계 식당 — 준비/장사 루프 요리 경영 게임 웹 테스트 버전",
+  "scripts": {
+    "test": "node --test tests/core.test.js",
+    "start": "python3 -m http.server 8000"
+  },
+  "license": "UNLICENSED"
+}

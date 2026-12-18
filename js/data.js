@@ -1,4 +1,5 @@
-// VERSION: v0.1.0 — 2026-12-18 — 웹 테스트 버전 첫 빌드: 게임 데이터(재료·레시피·족보·손님·유물·이벤트) 정의
+// VERSION: v0.1.1 — 2026-12-18 — [난이도] 상환 일정 상향, 피버 15초로 단축 (자세한 근거는 CHANGELOG.md)
+// v0.1.0: 게임 데이터(재료·레시피·족보·손님·유물·이벤트) 정의
 // 이 파일은 데이터만 담는다. 계산 로직은 core.js, 화면은 main.js.
 // 브라우저에서는 window.AWR_DATA, Node 테스트에서는 require('./data.js')로 읽는다.
 (function (root, factory) {
@@ -218,7 +219,7 @@
     { id: 'register', name: '황금 계산대', cost: 170, desc: '판매마다 보유 비기 1개당 +4G' },
     { id: 'hourglass', name: '모래시계', cost: 150, desc: '손님 인내심 +30%' },
     { id: 'scale', name: '연금술사의 저울', cost: 160, desc: '시장 가격 -15%' },
-    { id: 'drum', name: '피버의 북', cost: 190, desc: '피버가 PERFECT 3연속에 발동 (원래 5연속)' },
+    { id: 'drum', name: '피버의 북', cost: 190, desc: '피버 게이지가 3칸이면 가득 참 (원래 5칸)' },
     { id: 'clover', name: '네잎 클로버', cost: 210, desc: '황금 변이 확률 ×3, 빛과 어둠 성공 확률 70%' },
     { id: 'orcseal', name: '오크 족장의 인장', cost: 150, desc: '괴식이 누구에게나 ×2 (오크는 ×3)' },
   ];
@@ -289,7 +290,10 @@
   ];
 
   // 주차별 상환금 (리썰 컴퍼니식으로 점점 오른다)
-  const LOAN_SCHEDULE = [300, 500, 800, 1200, 1700];
+  // v0.1.1 [난이도 변경] 300/500/800/1200/1700 → 800/1500/2400/3600/5000
+  //   근거: 자동 조리 8일 시뮬레이션에서 평균 실력(PERFECT 25%)도 300G 상환 후 1,417G가 남아 긴장감이 없었음.
+  //   800G 상환 후에는 917G가 남고, 같은 방식으로는 2주차 1,500G를 못 갚는다 → 연구·홍보·확장이 필요.
+  const LOAN_SCHEDULE = [800, 1500, 2400, 3600, 5000];
 
   const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -305,7 +309,7 @@
     basePatience: 30,         // 초
     queuePatience: 22,
     eatSeconds: 3.2,
-    feverSeconds: 20, feverNeed: 5, feverMult: 2,
+    feverSeconds: 15, feverNeed: 5, feverMult: 2,   // v0.1.1: 20초 → 15초. 게이지는 PERFECT +1 / GOOD 유지 / MISS 초기화 (main.js onGrade)
     basicMargin: 1.3,         // 기본 제안가 = 원가 × 1.3
     seats: 4, menuSlots: 4, relicSlots: 5,
     marketSpecialSlots: 6,

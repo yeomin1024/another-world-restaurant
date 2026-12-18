@@ -1,4 +1,5 @@
-// VERSION: v0.1.0 — 2026-12-18 — 웹 테스트 버전 첫 빌드: 게임 흐름(준비→장사→정산)·화면·입력·저장
+// VERSION: v0.1.1 — 2026-12-18 — 피버 게이지 규칙(onGrade), 주문표 부분 갱신(updateService), 자동 조리 디버그 훅(DBG.auto)
+// v0.1.0: 게임 흐름(준비→장사→정산)·화면·입력·저장
 // 연구/학습용 프로토타입이다. 상태 G는 순수 JSON이라 저장·핫리로드에 그대로 쓴다.
 (function () {
   'use strict';
@@ -59,9 +60,10 @@
     const ol = $('#feed');
     if (!ol) return;
     const li = document.createElement('li');
-    li.className = type || '';
+    li.className = `${type || ''} new`;
     li.textContent = `${G ? clockText() + ' ' : ''}${msg}`;
     ol.prepend(li);
+    setTimeout(() => li.classList.remove('new'), 1700);
     while (ol.children.length > 30) ol.lastChild.remove();
   }
   function banner(msg, type) {
@@ -548,15 +550,17 @@
   }
   function onGrade(gr) {
     const s = G.svc;
-    if (gr === 'P') {
-      s.combo++; G.ds.perfects++;
-      const need = C.hasRelic(G, 'drum') ? 3 : B.feverNeed;
-      if (s.combo >= need && s.fever <= 0) {
-        s.fever = B.feverSeconds; s.combo = 0;
-        banner('피버 타임! 판매 ×2', 'fever'); AU.sfx.fever(); award('fever');
-        Log.info('COOK', '피버 발동', { seconds: B.feverSeconds });
-      }
-    } else s.combo = 0;
+    // v0.1.1 피버 게이지: PERFECT +1, GOOD 유지, MISS 초기화.
+    // 피버 중에는 게이지를 쌓지 않는다 → 피버가 끝나자마자 바로 재발동되던 문제(완벽 플레이 시 상시 ×2) 차단
+    if (gr === 'P') G.ds.perfects++;
+    const need = C.hasRelic(G, 'drum') ? 3 : B.feverNeed;
+    const r = C.feverStep(s.combo, s.fever, gr, need);
+    s.combo = r.combo;
+    if (r.triggered) {
+      s.fever = B.feverSeconds;
+      banner(`피버 타임! 판매 ×${B.feverMult}`, 'fever'); AU.sfx.fever(); award('fever');
+      Log.info('COOK', '피버 발동', { seconds: B.feverSeconds, need });
+    }
   }
   async function cook(tid) {
     const s = G.svc;
@@ -576,7 +580,8 @@
     for (let i = 0; i < rec.steps.length; i++) {
       const step = rec.steps[i];
       const zone = zoneMult(step, t.rid);
-      let gr = await MG.run(station, step, { zone, title: dishName(t.rid) + (t.portions > 1 ? ' ×3' : ''), index: i, total: rec.steps.length });
+      // DBG.auto: 밸런스 시뮬레이션용 자동 조리(미니게임 생략, 지정한 분포로 등급 추첨). 평소에는 null.
+      let gr = DBG.auto ? DBG.auto(step) : await MG.run(station, step, { zone, title: dishName(t.rid) + (t.portions > 1 ? ' ×3' : ''), index: i, total: rec.steps.length });
       if (gr === 'ABORT' || !G.svc) return;
       if (gr === 'M' && C.hasRelic(G, 'phoenix') && !G.phoenixUsed) { gr = 'G'; G.phoenixUsed = true; toast('불사조 깃털이 실수를 되돌렸다!', 'title'); }
       grades.push(gr);
@@ -656,6 +661,10 @@
     s.customers.forEach((c) => updateCustomer(c, sdt));
     s.customers = s.customers.filter((c) => c.state !== 'gone');
     if (s.fever > 0) s.fever = Math.max(0, s.fever - sdt);
+    if (DBG.auto && !s.cooking) {
+      const t = s.tickets.find((x) => !x.cooking && !x.staff && !x.short);
+      if (t) cook(t.id);
+    }
     if (G.upgrades.staff) {
       if (s.staff && s.t >= s.staff.until) {
         const st = s.staff; s.staff = null;
@@ -990,22 +999,41 @@
     const top = $('#svc-top');
     if (top) {
       top.innerHTML = `<span>서빙 <b>${G.ds.served}</b></span><span>놓침 <b class="${G.ds.lost ? 'neg' : ''}">${G.ds.lost}</b></span><span>손님 <b>${s.next}/${s.sched.length}</b></span>` +
-        `<span class="combo">PERFECT 연속 ${dots}</span>${s.fever > 0 ? `<span class="fever">피버 ×2 · ${Math.ceil(s.fever)}초</span>` : ''}`;
+        `<span class="combo" title="PERFECT +1 · GOOD 유지 · MISS 초기화">피버 게이지 ${dots}</span>${s.fever > 0 ? `<span class="fever">피버 ×2 · ${Math.ceil(s.fever)}초</span>` : ''}`;
     }
     const box = $('#tickets');
     if (!box) return;
     const sig = s.tickets.map((t) => `${t.id}:${t.cooking ? 1 : 0}${t.staff ? 1 : 0}${t.short ? 1 : 0}`).join(',') + `|${!!s.cooking}`;
     if (sig !== ui.ticketSig) {
       ui.ticketSig = sig;
-      const list = s.tickets.slice().sort((a, b) => a.no - b.no);
-      box.innerHTML = list.length ? list.map((t) => {
+      // v0.1.1: 주문표를 통째로 다시 그리지 않고 바뀐 표만 교체한다.
+      // (새 주문이 들어오는 순간 목록 전체가 교체되어, 누르던 주문표 클릭이 사라지던 문제)
+      const list = s.tickets.slice().sort((a, b) => a.no - b.no).filter((t) => custOf(t.cid));
+      const empty = box.querySelector('.empty');
+      if (list.length && empty) empty.remove();
+      const keep = new Set();
+      let prev = null;
+      list.forEach((t) => {
         const c = custOf(t.cid);
-        if (!c) return '';
-        const state = t.cooking ? '조리 중' : t.staff ? '알바 조리 중' : t.short ? '재료 부족' : '';
-        return `<button class="ticket${t.cooking ? ' cooking' : ''}${t.short ? ' short' : ''}${t.staff ? ' staff' : ''}" type="button" data-act="cook" data-tid="${t.id}" ${s.cooking || t.staff ? 'disabled' : ''}>` +
-          `<span class="no">${t.no}</span>${S.img(S.dish(t.rid), 36)}<span class="t-body"><b>${esc(dishName(t.rid))}${t.portions > 1 ? ' ×3' : ''}</b>` +
-          `<small>${S.img(S.person(c.look), 14)} ${esc(c.name)} · ${fmt(t.price)}G</small><span class="pbar"><i data-cid="${c.id}"></i></span></span>${state ? `<em>${state}</em>` : ''}</button>`;
-      }).join('') : '<p class="muted empty">아직 주문이 없어요.</p>';
+        const key = `${t.cooking ? 1 : 0}${t.staff ? 1 : 0}${t.short ? 1 : 0}${s.cooking ? 1 : 0}`;
+        keep.add(String(t.id));
+        let el = box.querySelector(`.ticket[data-tid="${t.id}"]`);
+        if (!el || el.dataset.k !== key) {
+          const state = t.cooking ? '조리 중' : t.staff ? '알바 조리 중' : t.short ? '재료 부족' : '';
+          const tmp = document.createElement('div');
+          tmp.innerHTML = `<button class="ticket${t.cooking ? ' cooking' : ''}${t.short ? ' short' : ''}${t.staff ? ' staff' : ''}" type="button" data-act="cook" data-tid="${t.id}" data-k="${key}" ${s.cooking || t.staff ? 'disabled' : ''}>` +
+            `<span class="no">${t.no}</span>${S.img(S.dish(t.rid), 36)}<span class="t-body"><b>${esc(dishName(t.rid))}${t.portions > 1 ? ' ×3' : ''}</b>` +
+            `<small>${S.img(S.person(c.look), 14)} ${esc(c.name)} · ${fmt(t.price)}G</small><span class="pbar"><i data-cid="${c.id}"></i></span></span>${state ? `<em>${state}</em>` : ''}</button>`;
+          const nel = tmp.firstElementChild;
+          if (el) el.replaceWith(nel);
+          el = nel;
+        }
+        const want = prev ? prev.nextElementSibling : box.firstElementChild;
+        if (want !== el) box.insertBefore(el, want);
+        prev = el;
+      });
+      box.querySelectorAll('.ticket').forEach((el) => { if (!keep.has(el.dataset.tid)) el.remove(); });
+      if (!list.length && !box.querySelector('.empty')) box.innerHTML = '<p class="muted empty">아직 주문이 없어요.</p>';
     }
     box.querySelectorAll('.pbar i').forEach((el) => {
       const c = custOf(+el.dataset.cid);
@@ -1044,7 +1072,7 @@
     return `<div class="night"><h2>${G.day}일째 장사 결산</h2>` +
       `<div class="net ${net >= 0 ? 'pos' : 'neg'}"><small>오늘 순이익</small><strong>${net >= 0 ? '+' : ''}${fmt(net)}G</strong><span>소지금 ${fmt(G.gold)}G</span></div>` +
       `<ul class="ledger">${rowsHTML || '<li><span>거래 없음</span></li>'}</ul>` +
-      `<div class="stats-row"><div><b>${ds.visitors}</b><small>방문</small></div><div><b>${ds.served}</b><small>서빙</small></div><div><b class="${ds.lost ? 'neg' : ''}">${ds.lost}</b><small>화나서 떠남</small></div><div><b>${ds.priceLeft}</b><small>비싸서 돌아감</small></div><div><b>${ds.soldout}</b><small>먹을 게 없음</small></div><div><b>${ds.perfects}</b><small>PERFECT</small></div></div>` +
+      `<div class="stats-row"><div><b>${ds.visitors}</b><small>방문</small></div><div><b>${ds.served}</b><small>서빙</small></div><div><b class="${ds.lost ? 'neg' : ''}">${ds.lost}</b><small>기다리다 떠남</small></div><div><b>${ds.priceLeft}</b><small>비싸서 돌아감</small></div><div><b>${ds.soldout}</b><small>먹을 게 없음</small></div><div><b>${ds.perfects}</b><small>PERFECT</small></div></div>` +
       `<div class="rep-row"><span>평판 ${ds.startRep.toFixed(2)} → <b>${G.rep.toFixed(2)}</b></span><span class="repbar"><i style="width:${(G.rep / 5) * 100}%"></i></span><span>평균 만족 ${avgSat ? avgSat.toFixed(1) : '-'} · 팔로워 +${G.followers - ds.startFollowers}</span></div>` +
       loanHTML + best +
       (picks.length ? `<div class="card reviews"><h3>손님 리뷰</h3>${picks.map((r) => `<p><span class="stars">${'★'.repeat(Math.max(1, r.stars))}${'☆'.repeat(5 - Math.max(1, r.stars))}</span> ${esc(r.text)}</p>`).join('')}</div>` : '') +
@@ -1177,7 +1205,8 @@
     return { hour, customers: s ? s.customers : [], tickets, cooking: !!(s && s.cooking), techId: MG.active && MG.active.techId, staff: !!G.upgrades.staff, staffBusy: !!(s && s.staff), seats: seatCount(), open: G.phase === 'service', fever: !!(s && s.fever > 0) };
   }
   // 테스트·디버그용: 콘솔에서 AWR_DEBUG.state()로 상태를 보고, speed로 시간을 빨리 돌릴 수 있다
-  const DBG = { speed: 1, state: () => G, cook: (tid) => cook(tid), sleep: () => sleep() };
+  // 콘솔용 디버그 훅. auto에 (step) => 'P'|'G'|'M' 함수를 넣으면 주문을 자동 조리한다(밸런스 시뮬레이션 전용).
+  const DBG = { speed: 1, auto: null, state: () => G, cook: (tid) => cook(tid), sleep: () => sleep(), act: (name, d) => A[name] && A[name](d || {}) };
   window.AWR_DEBUG = DBG;
   let last = performance.now(), uiT = 0;
   function frame(now) {

@@ -1,4 +1,5 @@
-// VERSION: v0.1.0 — 2026-12-18 — 웹 테스트 버전 첫 빌드: 난수·로그·가격·족보·정산·연구·시장 순수 로직
+// VERSION: v0.1.1 — 2026-12-18 — feverStep 추가 (피버 게이지 규칙을 테스트 가능한 순수 함수로)
+// v0.1.0: 난수·로그·가격·족보·정산·연구·시장 순수 로직
 // 화면(DOM)에 손대지 않는 순수 함수만 둔다 → Node로 단위 테스트 가능 (tests/core.test.js).
 // 모든 난수는 게임 상태 g.rng(32비트 정수)에서 뽑는다 → 시드가 같으면 같은 결과가 재현된다.
 (function (root, factory) {
@@ -412,6 +413,15 @@
     g.badStreak = e.type === 'bad' ? (g.badStreak || 0) + 1 : 0;
     return e.id;
   }
+  // v0.1.1 피버 게이지 한 단계: PERFECT +1, GOOD 유지, MISS 초기화. 피버 중에는 쌓지 않는다.
+  // 반환: 새 combo, 피버 발동 여부. (main.js onGrade가 사용)
+  function feverStep(combo, feverLeft, grade, need) {
+    if (grade === 'M') return { combo: 0, triggered: false };
+    if (grade !== 'P' || feverLeft > 0) return { combo, triggered: false };
+    const next = combo + 1;
+    return next >= need ? { combo: 0, triggered: true } : { combo: next, triggered: false };
+  }
+
   function loanDue(g) {
     const base = D.LOAN_SCHEDULE[weekOf(g.day) - 1] || 0;
     return base + ((g.loan && g.loan.carry) || 0);
@@ -425,6 +435,6 @@
     tasteTotals, detectCombos, matchesTrend, trendMult,
     computeSale, satisfaction, updateRep, visitorCount, arrivalSchedule,
     rollQuality, rollSpecial, genStaples, genSpecial, addInv, invCount, servingsPossible, takeIngredient, unitSat, nightDecay, driftPrices,
-    research, rollRecipeGrade, masteryStars, orderOptions, chooseOrder, rollEvent, loanDue,
+    research, rollRecipeGrade, masteryStars, orderOptions, chooseOrder, rollEvent, loanDue, feverStep,
   };
 });
