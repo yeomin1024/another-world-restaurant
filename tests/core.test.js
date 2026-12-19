@@ -1,4 +1,5 @@
-// VERSION: v0.8.0 — 2026-12-19 — 스테이지 해금·뽑기 등급 상한·재료 구하는 곳·조리법 연구/강화·단서 가능 재료·스테이지 최소 단서·유행 개수·논레시피 개성·세트 구매 테스트 (v0.7.0 — 파밍 하루 1회 뽑기·식료품 상점 등급 제한·다단계 확장·손님 수·의뢰·조리 미니게임 순환·버린 조합 테스트
+// VERSION: v0.9.0 — 2026-12-19 — 첫 뽑기·직접 서비스 상수·식당 배치(길찾기·충돌) 테스트
+// v0.8.0 — 2026-12-19 — 스테이지 해금·뽑기 등급 상한·재료 구하는 곳·조리법 연구/강화·단서 가능 재료·스테이지 최소 단서·유행 개수·논레시피 개성·세트 구매 테스트 (v0.7.0 — 파밍 하루 1회 뽑기·식료품 상점 등급 제한·다단계 확장·손님 수·의뢰·조리 미니게임 순환·버린 조합 테스트
 // v0.6.0 — 2026-12-18 — 파밍·평판 레벨·반응 확률·가격 범위·시너지·손님 규모·논레시피·유행 가변 기간 테스트 (v0.5.1 — 강화 밸런스 테스트(기대 비용 곡선) 추가 (v0.5.0: 유행 여러 개·교체, 등급 10단계, 숙련 강화 테스트 추가
 // v0.4.0: 구성 재료+맛내는 재료 연구·변형 레시피·단서·재료+맛 유행·돌발 손님·한가한 시간 테스트. 실행: node --test tests/core.test.js
 // v0.3.0: 단계형 레시피·장보기 계획·메뉴별 반응 테스트
@@ -547,7 +548,7 @@ test('v0.8.0 재료 스테이지 해금: 스테이지가 오를수록 종류가 
 });
 
 test('v0.8.0 한 번에 뽑기: 남은 횟수가 있는 장소를 모두 뽑는다', () => {
-  const g = newState(3); g.upgrades = { farm: 3 };
+  const g = newState(3); g.upgrades = { farm: 3 }; g.drawnOnce = true;
   const r = C.farmDrawAll(g);
   assert.deepEqual(C.PLACE_KEYS.map((p) => r[p].length), [2, 1, 1]);
   g.farmUsed = { farm: 2, ranch: 1, sea: 0 };
@@ -904,4 +905,63 @@ test('v0.8.0 레시피 세트: 필요한 재료를 n인분씩 계산하고, 상�
   const hi = D.RECIPES.find((r) => r.ings.some((i) => C.ING[i].rar >= 5));
   const h = C.setPlan(g, hi.id, 5);
   assert.equal(h.ok, false); assert.ok(h.missing.length >= 1);
+});
+
+// ───────── v0.9.0 ─────────
+test('v0.9.0 첫 뽑기: 장소마다 가장 낮은 등급 재료를 종류별 1묶음(2개)씩만, 대박·중복 없음', () => {
+  const g = newState(21);
+  const r = C.farmDrawAll(g);
+  C.PLACE_KEYS.forEach((pl) => {
+    assert.equal(r[pl].length, 1, `${pl}: 첫 뽑기는 1회`);
+    const items = r[pl][0], ids = items.map((x) => x.id);
+    assert.equal(new Set(ids).size, ids.length, `${pl}: 같은 재료 중복 없음`);
+    const lo = Math.min(...D.INGREDIENTS.filter((i) => i.place === pl && C.stageUnlocked(g, i.id)).map((i) => i.rar));
+    assert.ok(items.length >= 1);
+    items.forEach((x) => { assert.equal(C.ING[x.id].rar, lo, `${x.id} 는 가장 낮은 등급`); assert.equal(x.qty, 2); assert.equal(x.jackpot, false); });
+    assert.deepEqual(ids.slice().sort(), C.firstDrawPool(g, pl).map((i) => i.id).sort(), `${pl}: 해금된 최하급 재료를 종류별로 모두`);
+  });
+  assert.ok(r.farm.flat().some((x) => x.id === 'potato'), '튜토리얼 첫 레시피 재료(땅굴감자)가 나온다');
+  // 두 번째부터는 보통 뽑기 (대박 가능·등급 가중)
+  g.drawnOnce = true;
+  const r2 = C.farmDrawAll(g);
+  assert.equal(r2.farm[0].length >= 1, true);
+});
+
+test('v0.9.0 직접 서비스 밸런스 상수: 주문 대기·계산 대기·접시 수·이동 속도가 정의돼 있다', () => {
+  const B = D.BAL;
+  ['orderSeconds', 'payWait', 'carryMax', 'avatarSpeed', 'reach'].forEach((k) => assert.ok(B[k] > 0, k));
+  assert.ok(B.payLateFav < 0, '늦은 계산은 호감도 하락');
+  assert.ok(B.orderSeconds < B.basePatience, '주문 받기 제한은 음식 기다리는 인내보다 짧다');
+  assert.ok(B.carryMax >= 1 && Number.isInteger(B.carryMax));
+});
+
+test('v0.9.0 식당 배치: 조리실·계산대·모든 좌석·입구 앞까지 길이 이어져 있고, 탁자·카운터는 막혀 있다', () => {
+  global.window = global.window || {};
+  global.document = global.document || { createElement: () => ({ getContext: () => ({}) }) };
+  delete require.cache[require.resolve('../js/scene.js')];
+  require('../js/scene.js');
+  const SC = global.window.AWR_SCENE, nT = 6;
+  assert.equal(SC.blocked(SC.START.x, SC.START.y, nT), false, '시작 위치는 걸을 수 있다');
+  assert.equal(SC.blocked(46, 80, nT), true, '앞 조리대 위는 막힘');
+  assert.equal(SC.blocked(SC.TABLES[0][0], SC.TABLES[0][1] + 3, nT), true, '탁자 위는 막힘');
+  assert.equal(SC.blocked(220, 104, nT), true, '계산대 카운터는 막힘');
+  assert.equal(SC.inZone({ x: SC.ZONES.kitchen.x, y: SC.ZONES.kitchen.y }, 'kitchen'), true);
+  assert.equal(SC.inZone({ x: 226, y: 124 }, 'register'), true);
+  const reach = (from, test) => SC.path(from, test, nT) !== null;
+  assert.ok(reach(SC.START, (x, y) => Math.hypot(x - SC.ZONES.kitchen.x, y - SC.ZONES.kitchen.y) <= 8), '조리실까지 길이 있다');
+  assert.ok(reach(SC.START, (x, y) => x >= 214 && x <= 238 && y >= 118 && y <= 132), '계산대까지 길이 있다');
+  SC.SEATS.forEach(([sx, sy], i) => assert.ok(reach(SC.START, (x, y) => Math.hypot(x - sx, y - sy) <= D.BAL.reach * 0.7), `좌석 ${i}에 닿는다`));
+  SC.SEATS.forEach(([sx, sy], i) => assert.ok(reach({ x: 46, y: 96 }, (x, y) => Math.hypot(x - sx, y - sy) <= D.BAL.reach * 0.7), `조리실에서 좌석 ${i}로 간다`));
+  // 계산 줄·대기 줄 좌표는 장면 안
+  for (let i = 0; i < 5; i++) { const q = SC.queuePos(i), p = SC.payPos(i); assert.ok(q.x > 0 && q.x < 256 && p.x > 0 && p.x < 256, `줄 ${i}`); }
+});
+
+test('v0.9.0 이동: 축별로 막혀 벽·탁자를 따라 미끄러지고 경계를 넘지 않는다', () => {
+  const SC = global.window.AWR_SCENE;
+  const me = { x: 112, y: 96 };
+  SC.step(me, 0, -8, 6);                       // 위쪽 탁자(y 82)로 올라가려 하면 탁자 앞에서 멈춤
+  assert.ok(me.y >= 90, `탁자를 통과하지 않는다 (y=${me.y})`);
+  const m2 = { x: 7, y: 100 };
+  SC.step(m2, -20, 0, 6);
+  assert.ok(m2.x >= SC.BOUNDS.x1, '왼쪽 경계');
 });

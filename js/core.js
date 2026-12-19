@@ -1,4 +1,5 @@
-// VERSION: v0.8.0 — 2026-12-19 — 스테이지(stageOf)·재료 해금(inShop/farmPool)·뽑기 Lv 등급 상한(drawMaxRar)·한 번에 뽑기(farmDrawAll)·재료 구하는 곳(ingSources), 조리법(techLv/buyTech/enhanceTech)·연구(재료+조리법)·cookRounds, 단서 가능 재료 우선·스테이지 최소 보장(clueDue), 유행 개수(trendCountFor), 논레시피 개성(rollFlair/refine/nrLike), 레시피 세트(setPlan) (v0.7.0 — 파밍 하루 1회 뽑기(farmDraw)·식료품 상점(shopStock), 다단계 가게 확장(upLv/upInfo/seatCount/menuSlotCount/staffSpec/farmSpec), 손님 수 공식(visitorCount), 평판 레벨 보상(repReward), 의뢰(rollQuests/questEvent), 조리 미니게임 순환·등급 난이도(cookRounds/tierZone), 버린 조합(research) · avgPortions(장보기 그릇 수)·followerVisitors(팔로워 상한)·questTarget/questReward(규모 비례)·buyProb(B.buyMid)·farmDraw 대박은 덤·아는 재료 가중
+// VERSION: v0.9.0 — 2026-12-19 — 첫 뽑기(firstDraw/firstDrawPool): 장소마다 최하급 재료를 종류별 1묶음씩
+// v0.8.0 — 2026-12-19 — 스테이지(stageOf)·재료 해금(inShop/farmPool)·뽑기 Lv 등급 상한(drawMaxRar)·한 번에 뽑기(farmDrawAll)·재료 구하는 곳(ingSources), 조리법(techLv/buyTech/enhanceTech)·연구(재료+조리법)·cookRounds, 단서 가능 재료 우선·스테이지 최소 보장(clueDue), 유행 개수(trendCountFor), 논레시피 개성(rollFlair/refine/nrLike), 레시피 세트(setPlan) (v0.7.0 — 파밍 하루 1회 뽑기(farmDraw)·식료품 상점(shopStock), 다단계 가게 확장(upLv/upInfo/seatCount/menuSlotCount/staffSpec/farmSpec), 손님 수 공식(visitorCount), 평판 레벨 보상(repReward), 의뢰(rollQuests/questEvent), 조리 미니게임 순환·등급 난이도(cookRounds/tierZone), 버린 조합(research) · avgPortions(장보기 그릇 수)·followerVisitors(팔로워 상한)·questTarget/questReward(규모 비례)·buyProb(B.buyMid)·farmDraw 대박은 덤·아는 재료 가중
 // v0.6.0 — 2026-12-18 — 파밍 장소 진열(genFarm)·희귀 상점·재료 판매, 평판 레벨(addFav), 반응 5단계 확률(reactionProbs/rollReaction), 가격 범위, 메뉴 시너지, 손님 규모(rollParty)·상인 전리품, 미식가 입맛, 논레시피, 유행 가변 기간·수요 시세, 단서 50% 미만 (v0.5.1 — enhanceInfo 골드 공식을 BAL.enhanceGold 로 분리·완화 (v0.5.0: 유행 여러 개(재료 또는 맛 한 가지, 기간제 교체: initTrends/rollTrends/activeTrends/ingTrendHits), 숙련 강화(enhanceInfo/enhance), 레시피 등급(recTier), 희귀도 10단계 대응
 // v0.4.0: 조리법·단계 삭제. 연구=구성 재료+맛내는 재료(개수 제한 없음), 변형 레시피(이상한 ○○), 단서 굴리기(rollClue), 재료+맛 유행, 돌발 손님 정산
 // v0.3.0: 연구를 '재료 n + 조리법 n'으로 단순화, 단계 해금(maxTier), 장보기 계획(stockPlan), 메뉴별 반응(dishAdvice)
@@ -467,8 +468,13 @@
     return merged.sort((a, b) => ING[b.id].rar - ING[a.id].rar || a.id.localeCompare(b.id));
   }
   // 한 번에 뽑기: 남은 횟수가 있는 모든 장소를 차례로 뽑는다. 반환: { place: [[items], [items]...] } (장소별 한 판씩). farmUsed 갱신·창고 반영은 호출자
+  // v0.9.0 첫 뽑기(g.drawnOnce 가 없을 때): 장소마다 '가장 낮은 등급(0)' 재료를 종류별로 딱 1묶음(수량 FIRST_QTY)씩만 준다. 대박·높은 등급·중복 없음
+  const FIRST_QTY = 2;
+  const firstDrawPool = (g, place) => { const lo = Math.min(...D.INGREDIENTS.filter((i) => i.place === place && stageUnlocked(g, i.id)).map((i) => i.rar)); return D.INGREDIENTS.filter((i) => i.place === place && i.rar === lo && stageUnlocked(g, i.id)); };
+  function firstDraw(g, place) { return firstDrawPool(g, place).map((i) => ({ id: i.id, q: 2, qty: FIRST_QTY, jackpot: false })); }
   function farmDrawAll(g) {
     const out = {};
+    if (!g.drawnOnce) { PLACE_KEYS.forEach((pl) => { out[pl] = [firstDraw(g, pl)]; }); return out; }
     PLACE_KEYS.forEach((pl) => {
       const n = farmDrawsLeft(g, pl);
       out[pl] = [];
@@ -1115,7 +1121,7 @@
     weekOf, weekday, isLoanDay,
     avgPortions, marketPrice, sellPrice, demandMult, baseId, recOf, isMain, dishType, isNonRecipe, priceBounds, clampPrice, extraCount, variantFactor, dishIngs, unitCost, dishCost, suggestPrice, marketDishCost, basePrice, gradeMult, fairPrice, wtp, buyProb, priceWarnings,
     tasteTotals, detectCombos, trendDef, trendMatches, ingInTrend, trendPhase, activeTrends, trendHits, trendMult, ingTrendHits, initTrends, rollTrends,
-    computeSale, satisfaction, reactionProbs, rollReaction, repLevelOf, repOf, addFav, favNext, favGain, visitorCount, arrivalSchedule,
+    firstDraw, firstDrawPool, computeSale, satisfaction, reactionProbs, rollReaction, repLevelOf, repOf, addFav, favNext, favGain, visitorCount, arrivalSchedule,
     rollQuality, rollSpecial, genRare, farmDraw, farmSpec, farmDrawsLeft, farmPool, jackpotPool, farmKinds, PLACE_KEYS, shopStock, shopPrice, shopRarMax, inShop, rareOpen, repReward, sellLot,
     upLv, upInfo, upEffect, buyUpgrade, seatCount, menuSlotCount, staffSpec, fridgeRate, stoveZone, decorScore, decorPatience, tierZone, rollQuests, questEvent, questReward, questTarget, followerVisitors, addInv, invCount, servingsPossible, takeIngredient, unitSat, nightDecay, driftPrices,
     research, variantId, variantName, rollClue, clueItems, clueCap, rollRecipeGrade, recTier, gradeNo, menuSynergies, dishSynergies, synergyFav, wantMatch, rollWant, rollParty, lootChance, rollLoot, rollTrendDur, masteryLv, enhanceInfo, enhance, orderOptions, chooseOrder, rollEvent, loanDue, feverStep,
