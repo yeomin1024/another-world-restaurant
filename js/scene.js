@@ -1,4 +1,5 @@
-// VERSION: v0.10.0 — 2026-12-19 — 격자 배치 장면: 가구(테이블·조리대·계산대·입구·장식)를 layout.js 목록대로 그리고, 충돌·좌석·구역을 배치에서 계산. 편집 오버레이(격자·고스트·가구 집기). 위에서 내려다본 큰 테이블 + 양옆 의자 스타일
+// VERSION: v0.11.0 — 2026-12-19 — 보물상자(뽑기, 클릭 SC.chestAt, 뽑을 게 있으면 반짝임)·귀빈석 테이블 색·특수 효과 장식 이름 표시·테이블 종류 일반화
+// v0.10.0 — 2026-12-19 — 격자 배치 장면: 가구(테이블·조리대·계산대·입구·장식)를 layout.js 목록대로 그리고, 충돌·좌석·구역을 배치에서 계산. 편집 오버레이(격자·고스트·가구 집기). 위에서 내려다본 큰 테이블 + 양옆 의자 스타일
 // v0.9.0 — 2026-12-19 — 아바타(방향키 이동)·구역(조리실/계산대/입구) 재배치·충돌·말풍선(주문/서빙/계산)·클릭 선택(SC.pickAt)
 // v0.4.0 — 2026-12-18 — 먹튀 손님 도망(flee) 표시·클릭 선택, 조리 중 화덕은 항상 불 켜짐
 // v0.1.0: 웹 테스트 버전 첫 빌드: 캔버스 식당 장면 (시간대별 하늘·조명, 손님, 말풍선, 떠오르는 숫자)
@@ -32,7 +33,8 @@
   };
   SC.zoneDist = (x, y, name) => L.distToRect(x, y, SC.ZONES[name].rect);
   SC.inZone = (me, name) => SC.zoneDist(me.x, me.y, name) <= ZONE_R;
-  SC.zoneTest = (name) => (x, y) => SC.zoneDist(x, y, name) <= ZONE_R - 3;
+  // 길찾기 칸(6px)의 한가운데가 이 안이면 그 칸 어디에 서도 구역 안이 되도록 칸 대각선 절반(4.3)보다 더 안쪽으로 잡는다
+  SC.zoneTest = (name) => (x, y) => SC.zoneDist(x, y, name) <= ZONE_R - 5;
   // 아바타 이동: 축별로 따로 막혀서 가구를 따라 미끄러진다
   SC.step = (me, dx, dy) => {
     if (dx && !SC.blocked(me.x + dx, me.y)) me.x += dx;
@@ -120,6 +122,13 @@
     [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dx, dy]) => c.fillText(str, x + dx, y + dy));
     c.fillStyle = col;
     c.fillText(str, x, y);
+  }
+  // 이름표: 어두운 판 위에 밝은 글씨 (확대돼도 읽히게)
+  function plate(c, str, x, y, col) {
+    c.font = '8px Galmuri7, Galmuri9, monospace'; c.textBaseline = 'top'; c.textAlign = 'center';
+    const w = Math.ceil(c.measureText(str).width) + 4;
+    rect(c, Math.round(x - w / 2), y - 1, w, 10, 'rgba(40,22,12,0.82)');
+    c.fillStyle = col || '#fff2c8'; c.fillText(str, x, y);
   }
   function bubble(c, x, y, w, h) {
     rect(c, x - 1, y - 1, w + 2, h + 2, '#3a2416'); rect(c, x, y, w, h, '#fffaf0');
@@ -224,8 +233,10 @@
     const [cx, cy, cw, chh] = it.rot ? [px, py + 9, 24, 18] : [px + 8, py + 1, 24, 17];
     rect(c, cx - 1, cy + chh + 5, cw + 2, 1, 'rgba(40,20,10,0.35)');
     rect(c, cx, cy, cw, chh, '#f6f3ea'); rect(c, cx, cy, cw, 1, '#ffffff'); rect(c, cx + 1, cy + chh - 1, cw - 2, 1, '#dcd8c8');
-    rect(c, cx, cy + chh, cw, 5, '#2b8c93'); rect(c, cx, cy + chh, cw, 1, '#c9c5b5');
-    for (let x = 2; x < cw; x += 5) rect(c, cx + x, cy + chh + 1, 2, 4, '#3aa0a6');
+    const vip = it.type === 'tableVip';
+    rect(c, cx, cy + chh, cw, 5, vip ? '#6a2f8a' : '#2b8c93'); rect(c, cx, cy + chh, cw, 1, vip ? '#f2c94c' : '#c9c5b5');
+    for (let x = 2; x < cw; x += 5) rect(c, cx + x, cy + chh + 1, 2, 4, vip ? '#8a4fb0' : '#3aa0a6');
+    if (vip) { rect(c, cx, cy, cw, 1, '#f2c94c'); rect(c, cx + 2, cy + 2, 2, 2, '#f2c94c'); rect(c, cx + cw - 4, cy + 2, 2, 2, '#f2c94c'); }
     rect(c, cx + (cw >> 1) - 1, cy + (chh >> 1) - 1, 3, 4, '#e0a040'); rect(c, cx + (cw >> 1) - 1, cy + (chh >> 1) - 3, 3, 2, '#e0507a');
   }
   function drawKitchen(c, it, now, hot) {
@@ -279,6 +290,16 @@
       for (let x = 6; x < pw - 6; x += 6) rect(c, px + x, py + 5, 2, ph - 10, '#e8b0a0');
     }
   }
+  // 보물상자: 오늘 뽑을 게 남았으면 금빛으로 반짝이며 통통 뛴다 (눌러서 뽑기)
+  function drawChest(c, it, ready, now) {
+    const px = it.x * CELL, py = it.y * CELL - (ready ? Math.floor(now / 260) % 2 : 0);
+    rect(c, px + 1, it.y * CELL + 14, 14, 2, 'rgba(40,20,10,0.35)');
+    rect(c, px + 1, py + 7, 14, 8, '#8a5a2a'); rect(c, px + 1, py + 7, 14, 1, '#c08a4a'); rect(c, px + 1, py + 14, 14, 1, '#5a3a1a');
+    rect(c, px + 1, py + 2, 14, 6, '#a8723e'); rect(c, px + 2, py + 1, 12, 2, '#c08a4a'); rect(c, px + 1, py + 2, 14, 1, '#d9a35a');
+    rect(c, px + 1, py + 7, 14, 1, '#f2c94c'); rect(c, px + 3, py + 2, 2, 13, '#f2c94c'); rect(c, px + 11, py + 2, 2, 13, '#f2c94c');
+    rect(c, px + 7, py + 7, 2, 3, '#3a2416'); rect(c, px + 7, py + 8, 2, 1, '#f6d88a');
+    if (ready) for (let n = 0; n < 3; n++) { const t = (now / 400 + n * 0.33) % 1; if (t < 0.6) rect(c, px + 2 + n * 5, py - 2 - Math.floor(t * 8), 1, 1, '#fff2a0'); }
+  }
   function drawDoor(c, it, open) {
     const px = it.x * CELL;
     rect(c, px - 1, 6, 26, 34, '#5c3a1e'); rect(c, px + 1, 8, 22, 32, '#9a6234'); rect(c, px + 11, 8, 2, 32, '#6a4426');
@@ -289,7 +310,7 @@
   }
   // 가구 하나가 차지하는 화면 사각형(집기·외곽선용). 테이블은 의자 포함
   SC.boundsOf = (it) => { const r = L.rectPx(it); return it.type === 'door' ? { x1: r.x1 - 1, y1: 6, x2: r.x2 + 1, y2: 48 } : r; };
-  const LABEL = { door: '입구', kitchen: '조리대', register: '계산대' };
+  const LABEL = { door: '입구', kitchen: '조리대', register: '계산대', chest: '보물상자', tableVip: '귀빈석' };
 
   // view: { hour, customers, tickets(map), cooking, techId, staff, seats, open, fever, me, carry, ..., edit }
   SC.render = (view) => {
@@ -309,12 +330,13 @@
     const kit = items.find((i) => i.type === 'kitchen'), reg = items.find((i) => i.type === 'register'), door = items.find((i) => i.type === 'door');
     items.forEach((it) => {
       const r = L.rectPx(it);
-      if (it.type === 'table') {
+      if (L.isTable(it)) {
         const [a, b] = L.seatsOf(it);
         if (it.rot) { q.push({ y: a[1] - 1, f: () => chair(c, it.x * CELL + 8, it.y * CELL, 't') }, { y: r.y2 - 1, f: () => drawCloth(c, it) }, { y: b[1] + 1, f: () => chair(c, it.x * CELL + 8, it.y * CELL + 32, 'b') }); }
         else q.push({ y: a[1] - 1, f: () => chair(c, it.x * CELL, it.y * CELL + 8, 'l') }, { y: a[1] - 1, f: () => chair(c, it.x * CELL + 32, it.y * CELL + 8, 'r') }, { y: r.y2 - 1, f: () => drawCloth(c, it) });
       } else if (it === kit) q.push({ y: r.y2 - 1, f: () => drawKitchen(c, it, now, !!view.cooking) });
       else if (it === reg) q.push({ y: r.y2 - 1, f: () => drawRegister(c, it, !!view.registerTodo, now) });
+      else if (it.type === 'chest') q.push({ y: r.y2 - 1, f: () => drawChest(c, it, !!view.chestReady, now) });
       else if (it.type === 'plant' || it.type === 'barrel' || it.type === 'lamp') q.push({ y: r.y2 - 1, f: () => drawDecor(c, it, lit) });
     });
     if (view.staff && kit) {
@@ -362,7 +384,7 @@
       if (!it || view.edit) return;
       const r = L.rectPx(it);
       if (todo || here) { c.strokeStyle = todo ? `rgba(255,224,112,${0.6 + 0.4 * pulse})` : 'rgba(255,240,200,0.7)'; c.lineWidth = 1; c.strokeRect(r.x1 - 1.5, r.y1 - 1.5, r.x2 - r.x1 + 3, r.y2 - r.y1 + 3); }
-      if (view.me) text(c, SC.ZONES[k].label, Math.max(14, Math.min(W - 14, (r.x1 + r.x2) / 2)), Math.max(41, r.y1 - 10), todo ? '#ffffff' : '#fff2c8');
+      if (view.me) plate(c, SC.ZONES[k].label, Math.max(14, Math.min(W - 14, (r.x1 + r.x2) / 2)), Math.max(41, r.y1 - 11), todo ? '#ffe070' : '#fff2c8');
     });
   }
   // 꾸미기 화면: 격자, 입구 통로, 가구 이름, 집은 가구(고스트)
@@ -377,9 +399,9 @@
       if (it.id === ed.heldId) return;
       const r = SC.boundsOf(it), on = ed.hoverId === it.id;
       if (on) { c.strokeStyle = '#fff2a0'; c.lineWidth = 1; c.strokeRect(r.x1 + 0.5, r.y1 + 0.5, r.x2 - r.x1 - 1, r.y2 - r.y1 - 1); }
-      if (LABEL[it.type] && it.type !== 'door') text(c, LABEL[it.type], (r.x1 + r.x2) / 2, r.y1 - 9 < 41 ? r.y2 + 1 : r.y1 - 9, on ? '#fff2a0' : '#ffffff');
+      if (LABEL[it.type] && it.type !== 'door') plate(c, LABEL[it.type], (r.x1 + r.x2) / 2, r.y1 - 11 < 41 ? r.y2 + 2 : r.y1 - 11, on ? '#fff2a0' : '#ffffff');
     });
-    text(c, '입구 통로', 36, 41, 'rgba(255,240,200,0.85)');
+    plate(c, '입구 통로', 30, 41, '#fff2c8');
     const g = ed.ghost;
     if (!g) return;
     const probe = { type: g.type, x: g.x, y: g.y, rot: g.rot }, r = SC.boundsOf(probe), col = g.ok ? '106,194,74' : '224,74,58';
@@ -387,15 +409,18 @@
     c.strokeStyle = `rgb(${col})`; c.lineWidth = 1; c.strokeRect(r.x1 + 0.5, r.y1 + 0.5, r.x2 - r.x1 - 1, r.y2 - r.y1 - 1);
     c.save(); c.globalAlpha = 0.78;
     const t = { ...probe, id: -1 };
-    if (g.type === 'table') { if (t.rot) { chair(c, t.x * CELL + 8, t.y * CELL, 't'); chair(c, t.x * CELL + 8, t.y * CELL + 32, 'b'); } else { chair(c, t.x * CELL, t.y * CELL + 8, 'l'); chair(c, t.x * CELL + 32, t.y * CELL + 8, 'r'); } drawCloth(c, t); }
+    if (L.isTable(t)) { if (t.rot) { chair(c, t.x * CELL + 8, t.y * CELL, 't'); chair(c, t.x * CELL + 8, t.y * CELL + 32, 'b'); } else { chair(c, t.x * CELL, t.y * CELL + 8, 'l'); chair(c, t.x * CELL + 32, t.y * CELL + 8, 'r'); } drawCloth(c, t); }
     else if (g.type === 'kitchen') drawKitchen(c, t, now, false);
     else if (g.type === 'register') drawRegister(c, t, false, now);
+    else if (g.type === 'chest') drawChest(c, t, false, now);
     else if (g.type === 'door') drawDoor(c, t, false);
     else drawDecor(c, t, false);
     c.restore();
     if (!g.ok && g.reason) text(c, g.reason, Math.max(40, Math.min(W - 40, (r.x1 + r.x2) / 2)), Math.max(49, r.y1 - 10), '#ffb0a0');
   }
   // 편집용: 화면 좌표 → 타일, 그 자리의 가구 찾기 (앞쪽에 그려진 것 우선, 러그는 맨 뒤)
+  // 보물상자를 눌렀나
+  SC.chestAt = (clientX, clientY) => { const r = SC.D && SC.D.chest; if (!r) return false; const { x, y } = SC.toLocal(clientX, clientY); return x >= r.x1 - 3 && x <= r.x2 + 3 && y >= r.y1 - 6 && y <= r.y2 + 3; };
   SC.tileAt = (clientX, clientY) => { const p = SC.toLocal(clientX, clientY); return { tx: Math.floor(p.x / CELL), ty: Math.floor(p.y / CELL), x: p.x, y: p.y }; };
   SC.itemAt = (clientX, clientY) => {
     const { x, y } = SC.toLocal(clientX, clientY);

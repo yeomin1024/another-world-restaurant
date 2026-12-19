@@ -1,4 +1,4 @@
-// VERSION: v0.9.0 — 2026-12-19 — 직접 서비스 상수(orderSeconds·payWait·payLateFav·carryMax·avatarSpeed·reach), 장사 240초·인내 40초 [난이도]
+// VERSION: v0.11.0 — 2026-12-19 — 시작 재료 장소별 1종(UNLOCK start 1)
 // v0.8.0 — 2026-12-19 — 파밍 한 번에 뽑기(슬롯 연출)·재료 스테이지 해금·뽑기 Lv 등급 상한, 조리법(TECH) 부활과 레시피별 조리법, 유행 1개 시작, 단서 가능 재료 우선·스테이지 최소 보장, 논레시피 개성(FLAIR)·아이템 (v0.7.0 — 파밍 하루 1회 뽑기(BAL.farm)·식료품 상점, 다단계 가게 확장(UPGRADES max/cost/rep), 평판 레벨 보상(REP_LEVELS), 일일·주간 의뢰(QUESTS), 손님 수·상환 재조정 · 플레이 테스트 밸런스: 구매 50% 지점 1.25(buyMid)·평판 문턱·상점 등급 해금 분산·팔로워 상한·의뢰 스케일·상환 800/2000/5000/15000/40000
 // v0.6.0 — 2026-12-18 — 파밍 장소(밭·목장·바다)·등급 10~1·평판 레벨·손님 규모/호감도 확률·메뉴 시너지·음식 유형·논레시피·희귀 상점 데이터 (v0.5.1 — 강화 밸런스: 골드 공식 BAL.enhanceGold 상수화·완화, 성공 확률 후반 상향 (v0.5.0: 등급 10단계(재료·레시피), 재료 61종·레시피 70여 개, 유행 여러 개(재료 또는 맛 한 가지)·기간제, 숙련 강화 상수
 // v0.4.0: 조리법·단계 삭제, 재료를 '구성 재료/맛내는 재료'로 나눔, 레시피 재구성(개수 제한 없음), 유행=재료+맛, 돌발 손님 데이터
@@ -712,7 +712,8 @@
     sea: ['salt', 'shrimp', 'salmon', 'eel', 'clam', 'crab'],
   };
   // 스테이지 s에 열려 있는 재료 수 = start + per × (s-1)
-  const UNLOCK = { farm: { start: 4, per: 2 }, ranch: { start: 2, per: 1 }, sea: { start: 2, per: 1 } };
+  // v0.11.0 처음에는 장소마다 딱 1종류만 열린다 (밭 감자 · 목장 멧돼지 · 바다 소금)
+  const UNLOCK = { farm: { start: 1, per: 2 }, ranch: { start: 1, per: 1 }, sea: { start: 1, per: 1 } };
   INGREDIENTS.forEach((i) => {
     const order = STAGE_ORDER[i.place] || [], at = order.indexOf(i.id), u = UNLOCK[i.place];
     i.stage = at < 0 ? 1 : at < u.start ? 1 : 1 + Math.ceil((at + 1 - u.start) / u.per);   // 5등급 이상은 스테이지 제한 없음(1)
