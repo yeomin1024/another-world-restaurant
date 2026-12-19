@@ -1,6 +1,6 @@
-// VERSION: v0.4.0 — 2026-12-18 — 조리법 삭제에 맞춰 D.TECH → D.COOK (미니게임 id: heat·cut·oil·magic)
+// VERSION: v0.8.0 — 2026-12-19 — 조리법(D.TECH)별 미니게임: 굽기·끓이기(타이밍, 끓이기는 2번 멈춤)·썰기(박자)·튀기기(온도)·반죽(연타, 신규)·마력 주입(룬). 조리법 레벨(opts.level)이 오를수록 빠르고 좁고 길어진다 (v0.4.0 — 조리법 삭제에 맞춰 D.TECH → D.COOK (미니게임 id: heat·cut·oil·magic)
 // v0.1.0: 웹 테스트 버전 첫 빌드: 조리 미니게임 4종 (박자·타이밍·온도 유지·룬 입력)
-// MG.run(el, cookId, opts) → Promise<'P' | 'G' | 'M' | 'ABORT'>
+// MG.run(el, techId, opts{zone,title,index,total,level}) → Promise<'P' | 'G' | 'M' | 'ABORT'>
 // 미니게임 배치(금색 칸 위치, 룬 순서)는 실력 요소라 Math.random을 쓴다. 게임 경제 난수(g.rng)와는 분리.
 (function () {
   'use strict';
@@ -12,8 +12,11 @@
 
   MG.run = (el, cookId, opts) => new Promise((resolve) => {
     const D = window.AWR_DATA, AU = window.AWR_AUDIO;
-    const tech = D.COOK[cookId];
-    const zone = opts.zone || 1;
+    const level = opts.level || 1;
+    const tech = D.techParams(cookId, level);          // 조리법 레벨에 맞는 난이도 (data.js TECH/techParams)
+    const zoneOut = opts.zone || 1;                     // 화덕·아이템·요리 등급이 주는 판정 배율
+    const zone = zoneOut * tech.zone;                   // 판정 범위 = 바깥 배율 × 레벨 배율
+    if (window.AWR_LOG) window.AWR_LOG('MINIGAME', '시작', { tech: cookId, level, game: tech.game, zone: Math.round(zone * 100) / 100 });
     let done = false, judged = false, raf = 0;
     const cleanups = [];
     const on = (target, ev, fn, o) => { target.addEventListener(ev, fn, o); cleanups.push(() => target.removeEventListener(ev, fn, o)); };
@@ -27,7 +30,7 @@
     };
     MG.active = { abort: () => finish('ABORT'), techId: cookId };
 
-    const head = `<div class="mg-head"><span class="mg-step">${opts.index + 1}/${opts.total}</span><b>${tech.name}</b><span class="mg-dish">${opts.title}</span></div>`;
+    const head = `<div class="mg-head"><span class="mg-step">${opts.index + 1}/${opts.total}</span><b>${tech.name} <small>LV${level}</small></b><span class="mg-dish">${opts.title}</span></div>`;
     const judge = (gr) => {
       if (judged) return;
       judged = true;
@@ -41,37 +44,49 @@
     };
     const isKey = (e, ...codes) => codes.includes(e.code) || codes.includes(e.key);
 
-    // ── 타이밍: 왕복하는 바늘을 금색 칸에서 멈춘다 (굽기·끓이기) ──
+    // ── 타이밍: 왕복하는 바늘을 금색 칸에서 멈춘다 (굽기 1번·끓이기 2번) ──
     function timing() {
-      const center = 0.25 + Math.random() * 0.6;
-      const pw = Math.min(0.5, tech.perfect * zone), gw = Math.min(0.9, tech.good * zone);
-      el.innerHTML = head +
-        `<div class="mg-bar"><i class="z-good" style="left:${(center - gw / 2) * 100}%;width:${gw * 100}%"></i>` +
-        `<i class="z-perf" style="left:${(center - pw / 2) * 100}%;width:${pw * 100}%"></i><i class="needle"></i></div>` +
-        `<button class="btn big mg-hit" type="button">${tech.name} 멈추기 <kbd>Space</kbd></button>` +
-        `<p class="mg-tip">바늘이 금색 칸에 들어올 때 누르세요</p>`;
-      const needle = el.querySelector('.needle');
-      const period = 1.6 / tech.speed;
-      const t0 = performance.now();
-      let pos = 0;
-      const hit = () => { const d = Math.abs(pos - center); judge(d <= pw / 2 ? 'P' : d <= gw / 2 ? 'G' : 'M'); };
+      const stops = tech.stops || 1, pw = Math.min(0.5, tech.perfect * zone), gw = Math.min(0.9, tech.good * zone), period = 1.6 / tech.speed;
+      const res = [];
+      let center = 0, pos = 0, t0 = 0, needle = null;
+      const setup = () => {
+        center = 0.25 + Math.random() * 0.6;
+        el.innerHTML = head +
+          `<div class="mg-bar"><i class="z-good" style="left:${(center - gw / 2) * 100}%;width:${gw * 100}%"></i>` +
+          `<i class="z-perf" style="left:${(center - pw / 2) * 100}%;width:${pw * 100}%"></i><i class="needle"></i></div>` +
+          `<button class="btn big mg-hit" type="button">${tech.name} 멈추기 <kbd>Space</kbd></button>` +
+          `<p class="mg-tip">바늘이 금색 칸에 들어올 때 누르세요${stops > 1 ? ` · ${res.length + 1}/${stops}번째` : ''}</p>`;
+        needle = el.querySelector('.needle');
+        t0 = performance.now();
+        const btn = el.querySelector('.mg-hit'), bar = el.querySelector('.mg-bar');
+        const h = () => hit();
+        btn.addEventListener('click', h); bar.addEventListener('pointerdown', h);
+      };
+      const finishStop = (gr) => {
+        res.push(gr);
+        if (res.length >= stops) {
+          const score = res.reduce((s2, r) => s2 + (r === 'P' ? 2 : r === 'G' ? 1 : 0), 0) / (2 * stops);
+          judge(score >= 0.85 ? 'P' : score >= 0.5 ? 'G' : 'M');
+        } else { AU.sfx[gr === 'P' ? 'perfect' : gr === 'G' ? 'good' : 'miss'](); setup(); }
+      };
+      const hit = () => { if (judged) return; const d = Math.abs(pos - center); finishStop(d <= pw / 2 ? 'P' : d <= gw / 2 ? 'G' : 'M'); };
       const loop = (now) => {
+        if (judged) return;
         const t = (now - t0) / 1000;
         const ph = (t / period) % 2;
         pos = ph < 1 ? ph : 2 - ph;
-        needle.style.left = `${pos * 100}%`;
-        if (t > period * 4) { judge('M'); return; }
-        raf = requestAnimationFrame(loop);
+        if (needle) needle.style.left = `${pos * 100}%`;
+        if (t > period * 4) { finishStop('M'); }
+        if (!judged) raf = requestAnimationFrame(loop);
       };
+      setup();
       raf = requestAnimationFrame(loop);
-      on(el.querySelector('.mg-hit'), 'click', hit);
-      on(el.querySelector('.mg-bar'), 'pointerdown', hit);
       on(window, 'keydown', (e) => { if (isKey(e, 'Space')) { e.preventDefault(); if (!e.repeat) hit(); } });
     }
 
     // ── 박자: 다가오는 조각이 선에 닿을 때 누른다 (썰기·반죽) ──
     function rhythm() {
-      const n = tech.notes, gap = 0.55 / tech.speed, lead = 1.1, travel = 1.1, hitX = 0.14;
+      const n = Math.round(tech.notes), gap = 0.55 / tech.speed, lead = 1.1, travel = 1.1, hitX = 0.14;
       const times = Array.from({ length: n }, (_, i) => lead + i * gap + (i ? Math.random() * 0.12 - 0.06 : 0));
       const winP = 0.075 * zone, winG = 0.16 * zone;
       el.innerHTML = head +
@@ -113,7 +128,7 @@
 
     // ── 온도 유지: 누르면 오르고 떼면 내려간다 (튀기기) ──
     function hold() {
-      const w = Math.min(0.35, 0.2 * zone), lo = 0.55, hi = lo + w, need = 1.3, limit = 5;
+      const w = Math.min(0.35, tech.band * zone), lo = 0.55, hi = lo + w, need = tech.need, limit = tech.limit;
       el.innerHTML = head +
         `<div class="mg-therm"><i class="band" style="left:${lo * 100}%;width:${w * 100}%"></i><i class="fill"></i><i class="needle"></i></div>` +
         `<div class="mg-prog"><i></i></div>` +
@@ -133,7 +148,7 @@
         needle.style.left = `${Math.min(temp, 1) * 100}%`;
         prog.style.width = `${Math.min(1, inBand / need) * 100}%`;
         if (temp >= 1) { judge('M'); return; }
-        if (inBand >= need) { judge(el2 <= 2.8 ? 'P' : 'G'); return; }
+        if (inBand >= need) { judge(el2 <= limit * 0.56 ? 'P' : 'G'); return; }
         if (el2 > limit) { judge('M'); return; }
         raf = requestAnimationFrame(loop);
       };
@@ -149,8 +164,8 @@
     function sequence() {
       const dirs = ['←', '↑', '→', '↓'];
       const keyMap = { ArrowLeft: 0, ArrowUp: 1, ArrowRight: 2, ArrowDown: 3 };
-      const seq = Array.from({ length: tech.len }, () => Math.floor(Math.random() * 4));
-      const limit = tech.time * zone;
+      const seq = Array.from({ length: Math.round(tech.len) }, () => Math.floor(Math.random() * 4));
+      const limit = tech.time * zoneOut;
       el.innerHTML = head +
         `<div class="mg-runes">${seq.map((d, i) => `<b class="rune" data-i="${i}">${dirs[d]}</b>`).join('')}</div>` +
         `<div class="mg-timer"><i></i></div>` +
@@ -177,7 +192,34 @@
       on(window, 'keydown', (e) => { if (e.key in keyMap) { e.preventDefault(); if (!e.repeat) input(keyMap[e.key]); } });
     }
 
-    ({ timing, rhythm, hold, sequence })[tech.game]();
+    // ── 연타: 제한 시간 안에 정해진 횟수만큼 두드린다 (반죽) ──
+    function mash() {
+      const need = tech.taps, limit = tech.time * zoneOut;
+      el.innerHTML = head +
+        `<div class="mg-prog big"><i></i></div><div class="mg-timer"><i></i></div>` +
+        `<button class="btn big mg-hit" type="button">${tech.name}! 두드리기 <kbd>Space</kbd></button>` +
+        `<p class="mg-tip">${need}번 두드리세요 (버튼·Space 연타)</p>`;
+      const prog = el.querySelector('.mg-prog i'), bar = el.querySelector('.mg-timer i');
+      const t0 = performance.now();
+      let n = 0;
+      const loop = (now) => {
+        const t = (now - t0) / 1000;
+        bar.style.width = `${Math.max(0, 1 - t / limit) * 100}%`;
+        if (t > limit) { judge('M'); return; }
+        raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+      const tap = () => {
+        if (judged) return;
+        n++; AU.sfx.note();
+        prog.style.width = `${Math.min(1, n / need) * 100}%`;
+        if (n >= need) judge((performance.now() - t0) / 1000 <= limit * 0.6 ? 'P' : 'G');
+      };
+      on(el.querySelector('.mg-hit'), 'pointerdown', (e) => { e.preventDefault(); tap(); });
+      on(window, 'keydown', (e) => { if (isKey(e, 'Space')) { e.preventDefault(); if (!e.repeat) tap(); } });
+    }
+
+    ({ timing, rhythm, hold, sequence, mash })[tech.game]();
   });
 
   window.AWR_MG = MG;

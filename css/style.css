@@ -1,4 +1,4 @@
-/* VERSION: v0.7.0 — 2026-12-18 — 파밍 뽑기 카드·결과 연출, 상점 하위 탭, 의뢰 패널, 다단계 확장 카드, 탭 줄바꿈·알림 칩 압축
+/* VERSION: v0.8.0 — 2026-12-19 — 슬롯 뽑기·재료 툴팁·조리법·세트 구매·논레시피 개성·정산 얻은 것 (v0.7.0 — 2026-12-18 — 파밍 뽑기 카드·결과 연출, 상점 하위 탭, 의뢰 패널, 다단계 확장 카드, 탭 줄바꿈·알림 칩 압축
    v0.3.0 — 2026-12-18 — 시장 '필요한 재료' 상자, 접히는 칸, 어제 반응 띠·메뉴별 반응, 연구(재료+조리법) 칸, 가게 닫기·남은 그릇
    v0.2.0: 튜토리얼 대화창·강조 테두리, 새 게임 창 체크 상자
    v0.1.1: 토스트 위치(넓은 화면은 시스템 창으로 대체), 좁은 화면 HUD·탭 정리, 결산 통계 3열
@@ -676,3 +676,57 @@ input[type=number] { width: 92px; }
 .tabs { gap: 3px; }
 .tab { padding: 6px 9px; font-size: 14px; }
 .tab.on { padding-bottom: 10px; }
+/* ── v0.8.0 한 번에 뽑기(슬롯)·재료 툴팁·조리법·세트 구매·논레시피 개성·정산 '오늘 얻은 것' ── */
+.slot-machine { display: grid; gap: 8px; margin: 4px 0 8px; padding: 8px; background: #2a1a10; border: 4px solid var(--gold); box-shadow: inset 0 0 0 3px #5a3a1c; }
+.slot-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; }
+.slot-row .reels { display: flex; flex-wrap: wrap; gap: 6px; }
+.reel { width: 92px; min-height: 96px; display: grid; place-items: center; background: #fff6dc; border: 3px solid var(--wood-dd); overflow: hidden; }
+.reel.spin { background: linear-gradient(180deg, #3a2a1a, #fff6dc 30%, #fff6dc 70%, #3a2a1a); }
+.reel.spin .face { display: block; line-height: 0; animation: reelShake .12s linear infinite; filter: blur(.6px); }
+.reel.stop { animation: reelPop .28s ease-out; }
+.reel.jp { border-color: #ffd23c; box-shadow: 0 0 0 3px #ffd23c, 0 0 14px 4px rgba(255,170,30,.8); }
+.reel .draw-card { border: 0; background: transparent; padding: 2px; }
+.reel .draw-card.jackpot { box-shadow: none; }
+.slot-sum { text-align: center; margin: 0; }
+@keyframes reelShake { 0% { transform: translateY(-14px); } 100% { transform: translateY(14px); } }
+@keyframes reelPop { 0% { transform: scale(.7); } 70% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .reel.spin .face, .reel.stop { animation: none; } }
+.farm-pool { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; margin: 4px 0; }
+.fp-next { font-size: 12px; color: var(--ink2); padding: 0 6px; border: 2px dashed #b8a070; }
+.upmini-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); }
+.upmini { display: grid; gap: 2px; padding: 6px 8px; background: var(--card); border: 2px solid var(--wood); font-size: 13px; }
+#tip { position: fixed; z-index: 400; max-width: 260px; padding: 8px 10px; background: #2a1a10; color: #fbe9c8; border: 3px solid var(--gold); box-shadow: 0 4px 14px rgba(0,0,0,.5); font-size: 13px; line-height: 1.35; pointer-events: none; }
+#tip[hidden] { display: none; }
+#tip ul, .src-list { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; }
+#tip li.ok, .src-list li.ok { color: #b8f090; }
+#tip li.no, .src-list li.no { color: #e0a090; }
+.src-list li.ok { color: #3a7a1a; } .src-list li.no { color: #9a5a3a; }
+#tip .muted { color: #c8b090; }
+[data-ing] { cursor: help; }
+.ing-n { border-bottom: 1px dotted currentColor; }
+.techchip { display: inline-block; padding: 0 5px; font-size: 12px; background: #e0d0f8; border: 2px solid #8a6ac0; color: #3a1a6a; white-space: nowrap; }
+.tech-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.tech-pick { padding: 4px 10px; font: inherit; font-size: 14px; background: var(--card); border: 3px solid var(--wood); cursor: pointer; }
+.tech-pick.picked { background: #e0d0f8; border-color: #8a6ac0; font-weight: 700; }
+.tech-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+.tech-card { display: grid; gap: 4px; align-content: start; }
+.tech-card.locked { opacity: .85; background: #efe6d2; }
+.tc-head { display: flex; justify-content: space-between; gap: 6px; }
+.sets { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sets li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; align-items: center; padding: 6px; background: var(--card); border: 2px solid var(--wood); }
+.set-name { display: grid; gap: 1px; font-size: 14px; }
+.set-btns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+.badge.flair { font-weight: 700; }
+.badge.fl-hit, .flair.fl-hit, .flair-box.fl-hit { background: #ffe58a; border-color: #d8a020; color: #6a4400; }
+.badge.fl-fine { background: #e8f0d8; }
+.badge.fl-flop, .flair.fl-flop, .flair-box.fl-flop { background: #f8d0c0; border-color: #c06040; color: #6a2410; }
+.flair-box { margin: 6px 0; padding: 6px 8px; border: 2px dashed #8a7a5a; font-size: 14px; }
+.flair-box p { margin: 2px 0; }
+.flair-box.fl-fine { background: #f4f0e0; }
+p.flair { padding: 6px 8px; border: 2px solid; margin: 6px 0; }
+.card.got { display: grid; gap: 6px; }
+.got-block h4 { margin: 4px 0; font-size: 15px; }
+.got-block .clues, .got-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.got-block .clues li, .got-items li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+.got-slots { display: flex; flex-wrap: wrap; gap: 4px; }
+.mg-prog.big { height: 22px; margin: 10px 0; }

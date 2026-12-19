@@ -1,4 +1,4 @@
-// VERSION: v0.7.0 — 2026-12-18 — 파밍 하루 1회 뽑기(farmDraw)·식료품 상점(shopStock), 다단계 가게 확장(upLv/upInfo/seatCount/menuSlotCount/staffSpec/farmSpec), 손님 수 공식(visitorCount), 평판 레벨 보상(repReward), 의뢰(rollQuests/questEvent), 조리 미니게임 순환·등급 난이도(cookRounds/tierZone), 버린 조합(research) · avgPortions(장보기 그릇 수)·followerVisitors(팔로워 상한)·questTarget/questReward(규모 비례)·buyProb(B.buyMid)·farmDraw 대박은 덤·아는 재료 가중
+// VERSION: v0.8.0 — 2026-12-19 — 스테이지(stageOf)·재료 해금(inShop/farmPool)·뽑기 Lv 등급 상한(drawMaxRar)·한 번에 뽑기(farmDrawAll)·재료 구하는 곳(ingSources), 조리법(techLv/buyTech/enhanceTech)·연구(재료+조리법)·cookRounds, 단서 가능 재료 우선·스테이지 최소 보장(clueDue), 유행 개수(trendCountFor), 논레시피 개성(rollFlair/refine/nrLike), 레시피 세트(setPlan) (v0.7.0 — 파밍 하루 1회 뽑기(farmDraw)·식료품 상점(shopStock), 다단계 가게 확장(upLv/upInfo/seatCount/menuSlotCount/staffSpec/farmSpec), 손님 수 공식(visitorCount), 평판 레벨 보상(repReward), 의뢰(rollQuests/questEvent), 조리 미니게임 순환·등급 난이도(cookRounds/tierZone), 버린 조합(research) · avgPortions(장보기 그릇 수)·followerVisitors(팔로워 상한)·questTarget/questReward(규모 비례)·buyProb(B.buyMid)·farmDraw 대박은 덤·아는 재료 가중
 // v0.6.0 — 2026-12-18 — 파밍 장소 진열(genFarm)·희귀 상점·재료 판매, 평판 레벨(addFav), 반응 5단계 확률(reactionProbs/rollReaction), 가격 범위, 메뉴 시너지, 손님 규모(rollParty)·상인 전리품, 미식가 입맛, 논레시피, 유행 가변 기간·수요 시세, 단서 50% 미만 (v0.5.1 — enhanceInfo 골드 공식을 BAL.enhanceGold 로 분리·완화 (v0.5.0: 유행 여러 개(재료 또는 맛 한 가지, 기간제 교체: initTrends/rollTrends/activeTrends/ingTrendHits), 숙련 강화(enhanceInfo/enhance), 레시피 등급(recTier), 희귀도 10단계 대응
 // v0.4.0: 조리법·단계 삭제. 연구=구성 재료+맛내는 재료(개수 제한 없음), 변형 레시피(이상한 ○○), 단서 굴리기(rollClue), 재료+맛 유행, 돌발 손님 정산
 // v0.3.0: 연구를 '재료 n + 조리법 n'으로 단순화, 단계 해금(maxTier), 장보기 계획(stockPlan), 메뉴별 반응(dishAdvice)
@@ -72,6 +72,9 @@
   const weekOf = (day) => Math.ceil(day / 7);
   const weekday = (day) => (day - 1) % 7;          // 0 = 월
   const isLoanDay = (day) => day % 7 === 0;
+  // v0.8.0 스테이지 = 주차. 재료 해금·유행 개수·단서 최소 개수가 스테이지를 따라 커진다
+  const stageOf = (g) => weekOf(g.day);
+  const dayInStage = (g) => ((g.day - 1) % 7) + 1;
 
   // ───────────────────────── 가격 ─────────────────────────
   function catMod(g, cat) {
@@ -99,7 +102,7 @@
   const baseId = (id) => String(id).split('~')[0];
   function recOf(g, id) {
     const cu0 = g && g.custom && g.custom[id];
-    if (cu0 && cu0.nonrecipe) return { id, base: null, name: '논레시피', ings: cu0.ings, seasons: [], extras: [], avg: cu0.avg, spr: D.NR_DISH.spr, pal: D.NR_DISH.pal, type: 'main', variant: false, nonrecipe: true };
+    if (cu0 && cu0.nonrecipe) return { id, base: null, name: '논레시피', ings: cu0.ings, techs: cu0.techs || ['grill'], flair: cu0.flair || 'fine', seasons: [], extras: [], avg: cu0.avg, spr: D.NR_DISH.spr, pal: D.NR_DISH.pal, type: 'main', variant: false, nonrecipe: true };
     const b = REC[baseId(id)];
     const cu = g && g.custom && g.custom[id];
     if (!cu) return b;
@@ -128,7 +131,8 @@
   // 적정가 = 레시피 평균가 × 등급 × (레시피에 없는 재료가 많을수록 낮아짐) × 특허
   function fairPrice(g, rid) {
     const k = (g.known && g.known[rid]) || {};
-    let p = recOf(g, rid).avg * gradeMult(k.grade || 'B') * variantFactor(extraCount(g, rid)) * (1 + B.masteryPrice * (k.mastery || 0));
+    let p = recOf(g, rid).avg * gradeMult(k.grade || 'B') * variantFactor(extraCount(g, rid)) * (1 + B.masteryPrice * (k.mastery || 0)) * techPriceMult(g, rid);
+    if (isNonRecipe(g, rid)) p *= D.FLAIR[flairOf(g, rid)].price * (hasRelic(g, 'nrbook') ? 1.3 : 1);   // v0.8.0 논레시피 개성·비밀 요리 노트
     if (k.patent > 0) p *= B.patentMult;
     return Math.round(p);
   }
@@ -214,9 +218,11 @@
   }
   // v0.6.0 유행 기간은 1~6일로 제각각이다 (B.trendDurW 가중치). 짧게 끝날 수도, 길게 갈 수도 있다
   const rollTrendDur = (g) => wpick(g, B.trendDurW, (x) => x[1])[0];
+  // v0.8.0 유행 개수: 1개로 시작해 trendStep 스테이지마다 1개씩 늘어난다 (최대 trendMax). 남은 일수는 화면에 보여 주지 않는다
+  const trendCountFor = (g) => Math.min(B.trendMax, B.trendCount + Math.floor((stageOf(g) - 1) / B.trendStep));
   function initTrends(g) {
     g.trends = [];
-    for (let i = 0; i < B.trendCount; i++) g.trends.push({ id: pickTrend(g, g.trends.map((t) => t.id)), start: g.day, dur: Math.max(2, rollTrendDur(g)) });   // 첫날은 태동을 보여 주려고 2일 이상
+    for (let i = 0; i < trendCountFor(g); i++) g.trends.push({ id: pickTrend(g, g.trends.map((t) => t.id)), start: g.day, dur: Math.max(2, rollTrendDur(g)) });   // 첫날은 태동을 보여 주려고 2일 이상
     return g.trends;
   }
   // 하루가 지날 때: 기간이 끝난 유행(또는 예정보다 일찍 식은 유행)을 빼고 새 유행으로 채운다.
@@ -231,7 +237,7 @@
     });
     const removed = (g.trends || []).filter((t) => !keep.includes(t)).map((t) => t.id);
     const added = [];
-    while (keep.length < B.trendCount) {
+    while (keep.length < trendCountFor(g)) {
       const id = pickTrend(g, [...keep.map((t) => t.id), ...removed]);
       keep.push({ id, start: g.day, dur: rollTrendDur(g) });
       added.push(id);
@@ -328,7 +334,8 @@
     s += B.masteryScore * (o.mastery || 0) + B.synergyScore * (o.synergyCount || 0) + (o.decor || 0);   // v0.7.0 인테리어
     if (o.weirdHate) s -= 1.5;
     s -= B.variantSatPenalty * (o.extraCount || 0);   // 레시피에 없는 재료가 많을수록 반응이 나빠진다
-    if (o.nonRecipe) s -= B.nonRecipeSat;
+    if (o.nonRecipe) s += o.flairScore != null ? o.flairScore : -B.nonRecipeSat;   // v0.8.0 논레시피는 개성 점수(대히트 +1.0 / 무난 +0.2 / 실패작 -0.8)
+    s += o.likeBonus || 0;   // 취향 저격
     s += o.satBonus || 0;
     return clamp(s, 1, 5);
   }
@@ -413,28 +420,39 @@
     if (g.today && g.today.merchant) out.push(rollSpecial(g, { discount: 0.5, merchant: true }));
     return out;
   }
-  // ── v0.7.0 파밍: 장소(밭·목장·바다)마다 하루 1회(장소 Lv3부터 2회) 무료 뽑기. 뽑힌 재료는 바로 창고로 간다 ──
-  //   묶음 수 = items[장소] + 장소 Lv. 그 장소의 '종류'(채소·과일·곡물·향신료 / 고기·유제품·달걀 / 해산물·소금)마다 최소 1묶음은 반드시 나온다.
-  //   묶음마다 jackpot 확률로 그 장소의 5~1등급 재료(대박)가 나온다. 품질(★)은 무작위
+  // ── v0.8.0 파밍: 장소(밭·목장·바다)를 '한 번에' 뽑는다 (main.js farmDrawAll · 슬롯 연출). 뽑힌 재료는 바로 창고로 간다 ──
+  //   · 재료는 스테이지마다 해금된다 (ING.stage). 낮은 등급부터 몇 가지만 나오고 스테이지가 오를수록 종류가 늘어난다 (5등급 이상은 스테이지와 무관: 대박·희귀 상점)
+  //   · 정규 뽑기 등급 상한 = maxRarBase + 장소 Lv × maxRarPerLv. 높은 등급일수록 뽑기 Lv가 오를 때 (1+hiBoost·Lv)^(등급-2) 배로 잘 나온다
+  //   · 상한보다 높은 등급은 대박(jackpot)으로만 나온다. 한 번 뽑을 때 같은 재료는 한 묶음으로 합친다 (종류 보장 없음)
   const PLACE_KEYS = ['farm', 'ranch', 'sea'];
-  const farmPool = (place) => D.INGREDIENTS.filter((i) => i.place === place && i.rar <= 4);
-  const jackpotPool = (place) => D.INGREDIENTS.filter((i) => i.place === place && i.rar >= 5);
+  const ingStage = (id) => ING[id].stage || 1;
+  const stageUnlocked = (g, id) => ING[id].rar >= 5 || ingStage(id) <= stageOf(g);
+  const drawCeil = (g, place) => Math.min(B.farm.weight.length - 1, B.farm.maxRarBase + B.farm.maxRarPerLv * upLv(g, place));
+  const farmPool = (g, place) => D.INGREDIENTS.filter((i) => i.place === place && i.rar <= drawCeil(g, place) && stageUnlocked(g, i.id));
+  const jackpotPool = (g, place) => D.INGREDIENTS.filter((i) => i.place === place && i.rar > drawCeil(g, place) && stageUnlocked(g, i.id));
   function farmSpec(g, place) {
     const lv = upLv(g, place), F = B.farm;
-    return { lv, items: F.items[place] + F.itemsPerLv * lv, qtyMult: 1 + F.qtyPerLv * lv, jackpot: F.jackpot + F.jackpotPerLv * lv, draws: lv >= F.twiceLv ? 2 : 1 };
+    return { lv, items: F.items[place] + F.itemsPerLv * lv, qtyMult: 1 + F.qtyPerLv * lv, jackpot: F.jackpot + F.jackpotPerLv * lv, draws: lv >= F.twiceLv ? 2 : 1, ceil: drawCeil(g, place) };
   }
   const farmDrawsLeft = (g, place) => farmSpec(g, place).draws - ((g.farmUsed && g.farmUsed[place]) || 0);
-  function farmDraw(g, place) {
-    const sp = farmSpec(g, place), pool = farmPool(place), jp = jackpotPool(place);
-    // v0.7.0 아는 레시피·단서에 쓰이는 재료는 더 잘 나온다 (×menuBoost). 뽑기 결과가 오늘 장사·연구에 쓸모 있게
+  // 등급별 뽑기 가중치 (뽑기 Lv가 높을수록 높은 등급이 잘 나온다). 반환: [{ing, w}]
+  function farmWeights(g, place) {
+    const F = B.farm, lv = upLv(g, place);
     const useful = new Set();
     Object.keys(g.known || {}).forEach((rid) => { try { dishIngs(g, rid).forEach((id) => useful.add(id)); } catch (e) { /* 지워진 레시피 */ } });
     Object.values(g.clues || {}).forEach((c) => (c.rev || []).forEach((id) => useful.add(id)));
-    const w = (i) => B.farm.weight[i.rar] * (useful.has(i.id) ? B.farm.menuBoost : 1);
-    const kinds = [...new Set(pool.map((i) => i.cat))];
-    const picks = kinds.map((cat) => wpick(g, pool.filter((i) => i.cat === cat), w));   // 종류 보장
-    while (picks.length < sp.items) picks.push(wpick(g, pool, w));
-    // 대박은 묶음을 바꾸지 않고 덤으로 한 묶음 더 (종류 보장이 깨지지 않게)
+    return farmPool(g, place).map((i) => ({ ing: i, w: F.weight[i.rar] * (i.rar >= 3 ? Math.pow(1 + F.hiBoost * lv, i.rar - 2) : 1) * (useful.has(i.id) ? F.menuBoost : 1) }));
+  }
+  function farmDraw(g, place) {
+    const sp = farmSpec(g, place), jp = jackpotPool(g, place);
+    const left = farmWeights(g, place);
+    const picks = [];
+    for (let k = 0; k < sp.items; k++) {
+      if (!left.length) break;   // 종류가 모자라면 있는 만큼만 (같은 재료 중복 없음)
+      const x = wpick(g, left, (e) => e.w);
+      picks.push(x.ing);
+      left.splice(left.indexOf(x), 1);
+    }
     const out = [];
     picks.forEach((ing) => {
       const [a, b] = B.farm.qty[ing.rar];
@@ -444,19 +462,54 @@
         out.push({ id: j.id, q: rollQuality(g), qty: 1, jackpot: true });
       }
     });
-    // 같은 재료·품질은 한 묶음으로
     const merged = [];
     out.forEach((x) => { const m = merged.find((y) => y.id === x.id && y.q === x.q); if (m) m.qty += x.qty; else merged.push({ ...x }); });
     return merged.sort((a, b) => ING[b.id].rar - ING[a.id].rar || a.id.localeCompare(b.id));
+  }
+  // 한 번에 뽑기: 남은 횟수가 있는 모든 장소를 차례로 뽑는다. 반환: { place: [[items], [items]...] } (장소별 한 판씩). farmUsed 갱신·창고 반영은 호출자
+  function farmDrawAll(g) {
+    const out = {};
+    PLACE_KEYS.forEach((pl) => {
+      const n = farmDrawsLeft(g, pl);
+      out[pl] = [];
+      for (let k = 0; k < n; k++) out[pl].push(farmDraw(g, pl));
+    });
+    return out;
   }
   const farmKinds = (items) => [...new Set(items.map((x) => ING[x.id].cat))];
   // ── v0.7.0 식료품 상점: 평판 레벨이 연 등급까지의 10~6등급 재료를 수량 제한 없이 판다 (유행 수요·이벤트·시세 변동 반영) ──
   const repReward = (lv) => D.REP_LEVELS[Math.max(0, Math.min(D.REP_LEVELS.length, lv) - 1)];
   const shopRarMax = (g) => repReward(g.repLv || 1).shopRar;
   const rareOpen = (g) => D.REP_LEVELS.some((r) => r.rare && (g.repLv || 1) >= r.lv);
-  const shopStock = (g) => D.INGREDIENTS.filter((i) => i.rar <= shopRarMax(g)).sort((a, b) => a.rar - b.rar || PLACE_KEYS.indexOf(a.place) - PLACE_KEYS.indexOf(b.place) || a.price - b.price);
+  const shopStock = (g) => D.INGREDIENTS.filter((i) => inShop(g, i.id)).sort((a, b) => a.rar - b.rar || PLACE_KEYS.indexOf(a.place) - PLACE_KEYS.indexOf(b.place) || a.price - b.price);
   const shopPrice = (g, id) => marketPrice(g, id, B.shopQ);
-  const inShop = (g, id) => ING[id].rar <= shopRarMax(g);
+  // v0.8.0 식료품 상점도 스테이지 해금을 따른다 (낮은 등급 몇 가지로 시작해 스테이지마다 늘어난다)
+  const inShop = (g, id) => ING[id].rar <= shopRarMax(g) && stageUnlocked(g, id);
+  // 재료를 어디서 구할 수 있는가 (툴팁·재료 정보). lines: [{ok, text}], drawNow/shopNow/rareNow
+  function ingSources(g, id) {
+    const ing = ING[id], F = B.farm, lv = upLv(g, ing.place), st = stageOf(g), lines = [];
+    const needLv = Math.max(0, Math.ceil((ing.rar - F.maxRarBase) / F.maxRarPerLv));
+    const maxLv = (UP[ing.place] || { max: 4 }).max;
+    const regular = ing.rar <= F.weight.length - 1 && needLv <= maxLv;
+    const stOk = stageUnlocked(g, id), lvOk = lv >= needLv;
+    const drawNow = regular && stOk && lvOk;
+    const place = D.PLACES[ing.place];
+    if (drawNow) lines.push({ ok: true, text: `${place} 뽑기에서 나와요${lv < maxLv && ing.rar >= 3 ? ` (뽑기 Lv이 오르면 더 잘 나와요)` : ''}` });
+    else if (regular && !stOk) lines.push({ ok: false, text: `${place} 뽑기: 스테이지 ${ingStage(id)}부터 나와요` });
+    else if (regular && !lvOk) lines.push({ ok: false, text: `${place} 뽑기: ${place} 가게 확장 Lv${needLv}부터 나와요` });
+    const jackNow = stOk && ing.rar > drawCeil(g, ing.place);
+    if (jackNow) lines.push({ ok: true, text: `${place} 뽑기 '대박'으로 가끔 나와요` });
+    const needRep = (D.REP_LEVELS.find((r) => r.shopRar >= ing.rar) || {}).lv || 0;
+    const shopNow = inShop(g, id);
+    if (shopNow) lines.push({ ok: true, text: '식료품 상점에서 살 수 있어요' });
+    else if (needRep && ing.rar < B.rareMinRar && !stOk) lines.push({ ok: false, text: `식료품 상점: 스테이지 ${ingStage(id)}부터` });
+    else if (needRep && ing.rar < B.rareMinRar) lines.push({ ok: false, text: `식료품 상점: 평판 Lv${needRep}부터` });
+    const rareNow = ing.rar >= B.rareMinRar;
+    if (rareNow) lines.push({ ok: rareOpen(g), text: rareOpen(g) ? '희귀 상점·떠돌이 상인이 가끔 팔아요' : `희귀 상점·떠돌이 상인(평판 Lv${(D.REP_LEVELS.find((r) => r.rare) || {}).lv}부터)` });
+    if (!lines.length) lines.push({ ok: false, text: '지금은 구할 방법이 없어요' });
+    return { lines, drawNow, jackNow, shopNow, rareNow, stage: ingStage(id), needLv, needRep, obtainable: drawNow || shopNow || (rareNow && rareOpen(g)) };
+  }
+
 
   // ── v0.7.0 가게 확장 (다단계). g.upgrades[id] = 현재 레벨(0부터) ──
   const UP = Object.fromEntries(D.UPGRADES.map((u) => [u.id, u]));
@@ -479,7 +532,7 @@
       case 'stove': return lv ? `판정 범위 +${8 * lv}%` : '기본 화덕';
       case 'fridge': return lv ? `신선도 하루 -${[1, 0.66, 0.5, 0.33][lv]}` : '냉장고 없음 (하루 -1)';
       case 'staff': { const st = D.STAFF[lv]; return st ? `숙련 Lv${st.minMastery}+ 요리 · ${st.sec}초${st.perfect ? ` · PERFECT ${Math.round(st.perfect * 100)}%` : ''} · 일급 ${st.wage}G` : '알바 없음'; }
-      default: return `뽑기 ${F.items[id] + F.itemsPerLv * lv}묶음 · 수량 ×${(1 + F.qtyPerLv * lv).toFixed(2)} · 대박 ${Math.round((F.jackpot + F.jackpotPerLv * lv) * 1000) / 10}%${lv >= F.twiceLv ? ' · 하루 2번' : ''}`;
+      default: return `뽑기 ${F.items[id] + F.itemsPerLv * lv}묶음 · 수량 ×${(1 + F.qtyPerLv * lv).toFixed(2)} · ${10 - Math.min(F.weight.length - 1, F.maxRarBase + F.maxRarPerLv * lv)}등급까지 · 대박 ${Math.round((F.jackpot + F.jackpotPerLv * lv) * 1000) / 10}%${lv >= F.twiceLv ? ' · 하루 2번' : ''}`;
     }
   }
   // 다음 단계 정보: { lv, max, cost, rep, locked(평판 부족), can }
@@ -566,17 +619,121 @@
   const subsetOf = (small, big) => small.every((x) => big.includes(x));
   const VARIANT_WORDS = ['이상한', '수상한', '요상한', '해괴한', '정체불명', '묘한', '기묘한'];
   const variantId = (base, extras) => `${base}~${[...extras].sort().join('+')}`;
-  // v0.6.0: 재료만으로 조합한다 (맛내기 구분 삭제). 반환: { already } | { found } | { variant } | { nonrecipe, hint }
-  function research(g, idsIn) {
+  // ───────────────────────── v0.8.0 조리법 (g.techs = { id: 레벨 }) ─────────────────────────
+  //  처음엔 굽기·썰기·끓이기만 가지고, 나머지는 상점에서 산다. 조리법 레벨이 오르면 그 미니게임이 어려워지고(minigames.js) 요리 평균가가 조금 오른다
+  const startTechs = () => Object.fromEntries(D.TECH_ORDER.filter((t) => D.TECH[t].start).map((t) => [t, 1]));
+  const techLv = (g, id) => ((g && g.techs) || startTechs())[id] || 0;
+  const techOwned = (g, id) => techLv(g, id) > 0;
+  const ownedTechs = (g) => D.TECH_ORDER.filter((t) => techOwned(g, t));
+  function techPriceMult(g, rid) {
+    const ts = (recOf(g, rid) || {}).techs || [];
+    if (!ts.length) return 1;
+    return 1 + B.tech.priceLv * (ts.reduce((s, t) => s + Math.max(0, techLv(g, t) - 1), 0) / ts.length);
+  }
+  // 조리법 상태: 못 가졌으면 { owned:false, price, rep, locked, can }, 가졌으면 { owned:true, lv, max, cost, rep, locked, can }
+  function techInfo(g, id) {
+    const T = D.TECH[id], lv = techLv(g, id), rl = g.repLv || 1;
+    if (!lv) { const locked = rl < (T.rep || 1); return { id, owned: false, lv: 0, price: T.price, rep: T.rep || 1, locked, can: !locked && g.gold >= T.price }; }
+    if (lv >= D.TECH_MAX) return { id, owned: true, lv, max: true };
+    const cost = D.TECH_UP.cost[lv - 1], rep = D.TECH_UP.rep[lv - 1], locked = rl < rep;
+    return { id, owned: true, lv, max: false, cost, rep, locked, can: !locked && g.gold >= cost };
+  }
+  function buyTech(g, id) {
+    const inf = techInfo(g, id);
+    if (inf.owned) return { error: 'owned', inf };
+    if (inf.locked) return { error: 'rep', inf };
+    if (g.gold < inf.price) return { error: 'gold', inf };
+    g.gold -= inf.price;
+    g.techs = g.techs || startTechs();
+    g.techs[id] = 1;
+    return { ok: true, inf, lv: 1 };
+  }
+  function enhanceTech(g, id) {
+    const inf = techInfo(g, id);
+    if (!inf.owned) return { error: 'none', inf };
+    if (inf.max) return { error: 'max', inf };
+    if (inf.locked) return { error: 'rep', inf };
+    if (g.gold < inf.cost) return { error: 'gold', inf };
+    g.gold -= inf.cost;
+    g.techs[id] = inf.lv + 1;
+    return { ok: true, inf, lv: inf.lv + 1 };
+  }
+  // 레시피 표기: '굽기 LV2 + 썰기 LV1' (재료는 화면에서 따로)
+  const techText = (g, techs) => sortTechs(techs).map((t) => `${D.TECH[t].name} LV${techLv(g, t) || 1}`).join(' + ');
+
+  // ───────────────────────── v0.8.0 논레시피 개성 (FLAIR) ─────────────────────────
+  //  논레시피는 등록할 때 '대히트 / 무난 / 실패작' 중 하나로 굴려진다. 맛이 다채롭고 궁합이 좋고 조리법이 많을수록 대히트가 잘 나온다.
+  //  [개량](재료 1개씩 + 골드)으로 다시 굴릴 수 있고(할 때마다 대히트 확률 +refineStep 누적), 손님의 취향(좋아하는 종류)을 맞추면 '취향 저격' 보너스가 붙는다.
+  //  → 비싼 재료 없이도 싼 재료를 잘 섞어 대히트를 노리는 '저비용 전략'. 아이템: 즉흥 요리사의 모자·비밀 요리 노트·시식가의 반지
+  const flairOf = (g, rid) => (g && g.custom && g.custom[rid] && g.custom[rid].flair) || 'fine';
+  function flairProbs(g, ids, techs, pity = 0) {
+    const N = B.nr, t = tasteTotals(ids, g);
+    const nTaste = Object.values(t).filter((v) => v >= 1).length;
+    const good = pairsIn(ids, D.GOOD_PAIRS).length, bad = pairsIn(ids, D.BAD_PAIRS).length;
+    const harm = clamp(N.tasteStep * (nTaste - 2) + N.goodPair * good - N.badPair * bad + N.techStep * ((techs || []).length - 1), N.harmMin, N.harmMax);
+    const imp = hasRelic(g, 'improvhat');
+    const hit = clamp(N.hit + harm + pity + (imp ? 0.2 : 0), N.probMin, N.probMax);
+    let flop = clamp(N.flop - harm - pity - (imp ? 0.15 : 0), N.probMin, N.probMax);
+    if (hit + flop > 0.95) flop = 0.95 - hit;
+    return { hit, flop, fine: 1 - hit - flop, harm, nTaste, good, bad };
+  }
+  function rollFlair(g, ids, techs, pity = 0) {
+    const pr = flairProbs(g, ids, techs, pity);
+    const once = () => { const x = rand(g); return x < pr.hit ? 'hit' : x < pr.hit + pr.flop ? 'flop' : 'fine'; };
+    let f = once();
+    if (f === 'flop' && hasRelic(g, 'tastering')) f = once();
+    return f;
+  }
+  const nrScore = (g, rid) => D.FLAIR[flairOf(g, rid)].score + (hasRelic(g, 'tastering') ? 0.3 : 0);
+  // 취향 저격: 손님이 좋아하는 종류(likes)의 재료가 들어 있을수록 반응 점수 +likeEach (최대 likeMax)
+  const nrLike = (ids, likes) => clamp(B.nr.likeEach * (ids || []).filter((id) => likes && likes[ING[id].cat]).length, 0, B.nr.likeMax);
+  const refineInfo = (g, rid) => {
+    const c = g.custom && g.custom[rid];
+    if (!c || !c.nonrecipe) return null;
+    const gold = Math.round(c.avg * B.nr.refineGold), pity = B.nr.refineStep * (c.refines || 0);
+    const missing = c.ings.filter((id) => invCount(g, id) < 1);
+    return { gold, pity, missing, can: !missing.length && g.gold >= gold, odds: flairProbs(g, c.ings, c.techs, pity + B.nr.refineStep) };
+  };
+  function refine(g, rid) {
+    const inf = refineInfo(g, rid);
+    if (!inf) return { error: 'none' };
+    if (inf.missing.length) return { error: 'ing', inf };
+    if (g.gold < inf.gold) return { error: 'gold', inf };
+    const c = g.custom[rid];
+    g.gold -= inf.gold;
+    c.ings.forEach((id) => takeIngredient(g, id, 1));
+    c.refines = (c.refines || 0) + 1;
+    const from = c.flair || 'fine';
+    c.flair = rollFlair(g, c.ings, c.techs, B.nr.refineStep * c.refines);
+    return { ok: true, from, to: c.flair, refines: c.refines, gold: inf.gold };
+  }
+  // ───────────────────────── v0.8.0 레시피 세트 구매 ─────────────────────────
+  //  레시피 한 접시에 드는 재료를 n인분씩 식료품 상점에서 한꺼번에 산다. 상점에 없는 재료가 있으면 세트를 살 수 없다 (missing)
+  function setPlan(g, rid, n = 5) {
+    const r = recOf(g, rid);
+    const ids = [...new Set(dishIngs(g, rid))];
+    const lines = ids.map((id) => ({ id, qty: n, avail: inShop(g, id), price: shopPrice(g, id) }));
+    const total = lines.reduce((s, l) => s + (l.avail ? l.price * l.qty : 0), 0);
+    return { rid, n, lines, total, missing: lines.filter((l) => !l.avail).map((l) => l.id), ok: lines.every((l) => l.avail), name: r.name };
+  }
+
+  // v0.8.0: 재료 + 조리법(1개 이상, 가진 것만)으로 조합한다. 같은 재료라도 조리법이 다르면 다른 요리다.
+  //   반환: { already } | { found } | { variant } | { nonrecipe, hint } | { error }
+  const sortTechs = (arr) => [...new Set(arr)].sort((a, b) => D.TECH_ORDER.indexOf(a) - D.TECH_ORDER.indexOf(b));
+  const techKey = (techs) => sortTechs(techs).join('+');
+  function research(g, idsIn, techsIn) {
     const ids = [...new Set(idsIn)].sort();
+    const techs = sortTechs(techsIn || ['grill']);
     if (ids.length < 1) return { error: 'count' };
     if (ids.some((id) => !ING[id])) return { error: 'role' };
+    if (!techs.length || techs.some((t) => !D.TECH[t] || !techOwned(g, t))) return { error: 'tech' };
     const known = g.known || {};
     const tossed = g.discarded || {};   // v0.7.0 등록하지 않고 버린 변형·논레시피 조합 → 다시 실험해도 재료를 쓰지 않는다
-    const exact = D.RECIPES.find((r) => sameSet(r.ings, ids));
+    const sameT = (r) => sameSet(r.techs || ['grill'], techs);
+    const exact = D.RECIPES.find((r) => sameSet(r.ings, ids) && sameT(r));
     if (exact) return known[exact.id] ? { already: exact.id } : { found: exact.id };
-    // 변형: 재료를 모두 담은 레시피 중 가장 큰 것
-    const subs = D.RECIPES.filter((r) => subsetOf(r.ings, ids));
+    // 변형: 재료를 모두 담고 조리법이 같은 레시피 중 가장 큰 것
+    const subs = D.RECIPES.filter((r) => sameT(r) && subsetOf(r.ings, ids));
     if (subs.length) {
       const base = subs.reduce((a, b) => (b.ings.length > a.ings.length ? b : a));
       const extras = ids.filter((x) => !base.ings.includes(x));
@@ -586,21 +743,27 @@
       return { variant: { id: vid, base: base.id, extras, ings: ids, seasons: [] } };
     }
     // 어느 레시피도 아님 → 논레시피로 등록할 수 있고, 가장 가까운 미발견 레시피와 비교한 힌트를 함께 준다
-    const nid = `nr~${ids.join('+')}`;
+    const nid = `nr~${ids.join('+')}|${techKey(techs)}`;
     if (known[nid]) return { already: nid };
     if (tossed[nid]) return { discarded: nid };
     const avg = Math.max(8, Math.round(ids.reduce((s, id) => s + ING[id].price, 0) * B.nonRecipeMult));
-    const out = { nonrecipe: { id: nid, ings: ids, avg } };
+    const out = { nonrecipe: { id: nid, ings: ids, techs, avg, odds: flairProbs(g, ids, techs) } };
     const pool = D.RECIPES.filter((r) => !known[r.id]);
     let best = null, bestScore = 0;
     pool.forEach((r) => {
       const hit = ids.filter((x) => r.ings.includes(x)).length;
-      const score = hit * 10 - Math.abs(r.ings.length - ids.length);
+      const thit = techs.filter((t) => (r.techs || []).includes(t)).length;
+      const score = hit * 10 + thit * 3 - Math.abs(r.ings.length - ids.length);
       if (hit > 0 && score > bestScore) { best = r; bestScore = score; }
     });
     if (best) {
       const hits = ids.filter((x) => best.ings.includes(x)).length;
-      out.hint = { target: best.id, sim: Math.round((100 * hits) / Math.max(best.ings.length, ids.length)), marks: ids.map((id) => (best.ings.includes(id) ? 'hit' : 'miss')), missing: best.ings.filter((x) => !ids.includes(x)).length };
+      const rt = best.techs || ['grill'];
+      out.hint = {
+        target: best.id, sim: Math.round((100 * hits) / Math.max(best.ings.length, ids.length)),
+        marks: ids.map((id) => (best.ings.includes(id) ? 'hit' : 'miss')), missing: best.ings.filter((x) => !ids.includes(x)).length,
+        techMarks: techs.map((t) => (rt.includes(t) ? 'hit' : 'miss')), techMissing: rt.filter((t) => !techs.includes(t)).length,
+      };
     }
     return out;
   }
@@ -615,6 +778,21 @@
   const clueItems = (r) => r.ings.concat(r.seasons || []);
   // v0.6.0: 한 레시피에서 알려 주는 재료는 전체의 50% '미만'까지다 (재료 n개 → 최대 ceil(n/2)-1개, 단 2개 이상이면 최소 1개)
   const clueCap = (n) => (n >= 2 ? Math.max(1, Math.ceil(n / 2) - 1) : 0);
+  // v0.8.0 단서: 지금 구할 수 있는 재료로 만드는(조리법도 가졌거나 살 수 있는) 레시피 단서를 우선한다 (BAL.clue.feasible 확률)
+  const obtainableNow = (g, id) => ingSources(g, id).obtainable;
+  function recipeFeasible(g, r) {
+    return clueItems(r).every((id) => obtainableNow(g, id)) && (r.techs || ['grill']).every((t) => techOwned(g, t) || (g.repLv || 1) >= (D.TECH[t].rep || 1));
+  }
+  // 스테이지별 단서 최소 개수: g.clueStat = { stage, n }. 스테이지 안에서 날짜에 비례해 채워 간다
+  function clueSync(g) {
+    const st = stageOf(g);
+    if (!g.clueStat || g.clueStat.stage !== st) g.clueStat = { stage: st, n: 0 };
+    return g.clueStat;
+  }
+  const clueMin = (g) => B.clue.minPerStage[Math.min(stageOf(g), B.clue.minPerStage.length) - 1];
+  const clueDue = (g, day = dayInStage(g)) => Math.max(0, Math.ceil((clueMin(g) * day) / 7) - clueSync(g).n);
+  // 손님이 단서를 흘릴 확률 배율: 최소 개수보다 뒤처져 있으면 behindBoost배
+  const clueChanceMult = (g) => (clueDue(g) > 0 ? B.clue.behindBoost : 1);
   function rollClue(g) {
     g.clues = g.clues || {};
     const cand = D.RECIPES.filter((r) => r.hidden && !(g.known || {})[r.id]).filter((r) => {
@@ -623,15 +801,26 @@
       return !c || c.rev.length < clueCap(items.length);
     });
     if (!cand.length) return null;
-    const r = pick(g, cand);
+    const feas = cand.filter((r) => recipeFeasible(g, r));
+    const rest = cand.filter((x) => !feas.includes(x));
+    const group = feas.length && (!rest.length || rand(g) < B.clue.feasible) ? feas : (rest.length ? rest : feas);
+    const r = pick(g, group);
     const items = clueItems(r);
     const c = g.clues[r.id] || (g.clues[r.id] = { rev: [] });
     const isNew = c.rev.length === 0 && !c.place;
-    if (items.length === 1) { c.place = ING[items[0]].place; return { rid: r.id, items, rev: [], total: 1, cap: 0, isNew, catOnly: true, place: c.place }; }
+    clueSync(g).n += 1;
+    const base = { rid: r.id, items, isNew, feasible: recipeFeasible(g, r), techCount: (r.techs || []).length };
+    if (items.length === 1) { c.place = ING[items[0]].place; return { ...base, rev: [], total: 1, cap: 0, catOnly: true, place: c.place }; }
     const hidden = items.filter((x) => !c.rev.includes(x));
     const x = pick(g, hidden);
     c.rev.push(x);
-    return { rid: r.id, items, rev: c.rev.slice(), total: items.length, cap: clueCap(items.length), isNew, catOnly: false, got: x };
+    return { ...base, rev: c.rev.slice(), total: items.length, cap: clueCap(items.length), catOnly: false, got: x };
+  }
+  // 밤 정산: 오늘까지의 최소 개수에 모자라면 모자란 만큼(최대 maxTopUp) 채운다. 반환: 얻은 단서 배열
+  function clueTopUp(g, maxN = 2) {
+    const out = [];
+    for (let k = 0; k < maxN && clueDue(g) > 0; k++) { const c = rollClue(g); if (!c) break; out.push(c); }
+    return out;
   }
 
   const rollRecipeGrade = (g) => wpick(g, D.RECIPE_GRADES, (x) => x.w).id;
@@ -846,16 +1035,10 @@
   }
 
   // ───────────────────────── v0.4.0 조리 판 수·돌발 손님·한가한 시간 ─────────────────────────
-  // 조리 미니게임 판 수: 재료 1~3개 → 1판, 4~6개 → 2판, 7개 이상 → 3판 (조리법이 없으므로 재료가 많을수록 손이 많이 간다).
-  // 어떤 미니게임이 나올지는 요리마다 정해져 있다 (같은 요리는 늘 같은 순서)
-  // v0.7.0: 같은 요리라도 만들 때마다 미니게임이 돌아가며 바뀐다(만든 그릇 수 cooked로 순환). 6등급 이상 재료가 든 요리는 1판 더(최대 3판)
+  // v0.8.0 조리 미니게임 = 그 요리의 조리법 하나당 1판 (재료 수와 무관). 모두 완수해야 요리가 완성되고, 같은 요리는 늘 같은 순서·같은 게임이다
   function cookRounds(g, rid) {
-    const n = dishIngs(g, rid).length;
-    const tier = recTier(rid, g);
-    const rounds = Math.min(3, 1 + Math.floor((n - 1) / 3) + (tier >= 4 ? 1 : 0));
-    const seed = [...baseId(rid)].reduce((s, ch) => s + ch.charCodeAt(0), 0);
-    const cooked = (g && g.known && g.known[rid] && g.known[rid].cooked) || 0;
-    return Array.from({ length: rounds }, (_, i) => D.COOK_ORDER[(seed + i + cooked) % D.COOK_ORDER.length]);
+    const r = recOf(g, rid);
+    return sortTechs((r && r.techs) || ['grill']);
   }
   // 레시피 등급 난이도: 등급(0~9)마다 판정 범위 -3% (최소 ×0.7)
   const tierZone = (g, rid) => Math.max(0.7, 1 - B.tierZone * recTier(rid, g));
@@ -937,5 +1120,10 @@
     upLv, upInfo, upEffect, buyUpgrade, seatCount, menuSlotCount, staffSpec, fridgeRate, stoveZone, decorScore, decorPatience, tierZone, rollQuests, questEvent, questReward, questTarget, followerVisitors, addInv, invCount, servingsPossible, takeIngredient, unitSat, nightDecay, driftPrices,
     research, variantId, variantName, rollClue, clueItems, clueCap, rollRecipeGrade, recTier, gradeNo, menuSynergies, dishSynergies, synergyFav, wantMatch, rollWant, rollParty, lootChance, rollLoot, rollTrendDur, masteryLv, enhanceInfo, enhance, orderOptions, chooseOrder, rollEvent, loanDue, feverStep,
     stockPlan, dishAdvice, cookRounds, surpriseRoll, idleSkip,
+    // v0.8.0
+    stageOf, dayInStage, trendCountFor, ingStage, stageUnlocked, drawCeil, farmWeights, farmDrawAll, ingSources,
+    startTechs, techLv, techOwned, ownedTechs, techInfo, buyTech, enhanceTech, techPriceMult, techText, sortTechs, techKey,
+    recipeFeasible, obtainableNow, clueSync, clueMin, clueDue, clueChanceMult, clueTopUp,
+    flairOf, flairProbs, rollFlair, nrScore, nrLike, refineInfo, refine, setPlan,
   };
 });
