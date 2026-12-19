@@ -1,4 +1,5 @@
-// VERSION: v0.9.0 — 2026-12-19 — 첫 뽑기·직접 서비스 상수·식당 배치(길찾기·충돌) 테스트
+// VERSION: v0.10.0 — 2026-12-19 — 배치(layout.js) 규칙·자동 배치·장면 충돌 테스트
+// v0.9.0 — 2026-12-19 — 첫 뽑기·직접 서비스 상수·식당 배치(길찾기·충돌) 테스트
 // v0.8.0 — 2026-12-19 — 스테이지 해금·뽑기 등급 상한·재료 구하는 곳·조리법 연구/강화·단서 가능 재료·스테이지 최소 단서·유행 개수·논레시피 개성·세트 구매 테스트 (v0.7.0 — 파밍 하루 1회 뽑기·식료품 상점 등급 제한·다단계 확장·손님 수·의뢰·조리 미니게임 순환·버린 조합 테스트
 // v0.6.0 — 2026-12-18 — 파밍·평판 레벨·반응 확률·가격 범위·시너지·손님 규모·논레시피·유행 가변 기간 테스트 (v0.5.1 — 강화 밸런스 테스트(기대 비용 곡선) 추가 (v0.5.0: 유행 여러 개·교체, 등급 10단계, 숙련 강화 테스트 추가
 // v0.4.0: 구성 재료+맛내는 재료 연구·변형 레시피·단서·재료+맛 유행·돌발 손님·한가한 시간 테스트. 실행: node --test tests/core.test.js
@@ -935,33 +936,73 @@ test('v0.9.0 직접 서비스 밸런스 상수: 주문 대기·계산 대기·�
   assert.ok(B.carryMax >= 1 && Number.isInteger(B.carryMax));
 });
 
-test('v0.9.0 식당 배치: 조리실·계산대·모든 좌석·입구 앞까지 길이 이어져 있고, 탁자·카운터는 막혀 있다', () => {
+test('v0.10.0 배치 규칙: 기본 배치는 테이블 수(2~6)마다 유효하고 모든 좌석·조리대·계산대로 길이 있다', () => {
+  const LT = require('../js/layout.js');
+  for (let n = 2; n <= 6; n++) {
+    const l = LT.ensure(null, n), v = LT.validate(l.items);
+    assert.ok(v.ok, `테이블 ${n}개 기본 배치: ${v.reason}`);
+    assert.equal(l.items.filter((i) => i.type === 'table').length, n);
+    assert.equal(LT.derive(l.items).seats.length, n * 2);
+  }
+});
+
+test('v0.10.0 배치 규칙: 겹침·식당 밖·벽·길 막기는 거절하고, 새 테이블은 빈자리에 자동 배치된다', () => {
+  const LT = require('../js/layout.js');
+  const l = LT.ensure(null, 6), reg = l.items.find((i) => i.type === 'register'), t0 = l.items.find((i) => i.type === 'table');
+  assert.equal(LT.move(l.items, reg.id, 15, 7, 0).ok, false, '테이블과 겹침');
+  assert.equal(LT.move(l.items, t0.id, 30, 7, 0).ok, false, '식당 밖');
+  assert.equal(LT.move(l.items, t0.id, 1, 3, 0).ok, false, '벽 안');
+  assert.equal(LT.move(l.items, t0.id, 1, 7, 1).ok, true, '돌리기');
+  // 길 막기: 입구 아래 통로 전체를 술통으로 막으면 거절
+  let items = l.items.filter((i) => i.type !== 'table' && i.type !== 'kitchen' && i.type !== 'register');
+  items = items.concat([{ id: 90, type: 'kitchen', x: 0, y: 17 - 1, rot: 0 }, { id: 91, type: 'register', x: 10, y: 16, rot: 0 }]);
+  let blocked = items;
+  for (let x = 0; x < LT.COLS; x += 2) blocked = blocked.concat([{ id: 100 + x, type: 'barrel', x, y: 6, rot: 0 }]);
+  blocked = blocked.concat([{ id: 300, type: 'table', x: 5, y: 10, rot: 0 }]);
+  assert.equal(LT.validate(blocked).ok, false, '입구 통로가 막히면 못 쓴다');
+  // 테이블이 늘면 빈자리에 놓이고 배치는 계속 유효
+  const l2 = LT.ensure({ items: LT.ensure(null, 2).items }, 6);
+  assert.equal(l2.items.filter((i) => i.type === 'table').length, 6);
+  assert.ok(LT.validate(l2.items).ok);
+  // 장식: 사면 놓이고 치우면 사라진다 (고정 가구는 못 치움)
+  const a = LT.add(l.items, 'plant', 20, 17 - 1, 0);
+  assert.ok(a.ok, a.reason);
+  assert.ok(LT.remove(a.items, a.items.find((i) => i.type === 'plant').id));
+  assert.equal(LT.remove(l.items, t0.id), null);
+});
+
+test('v0.10.0 장면: 충돌·구역·좌석·줄이 배치에서 계산된다', () => {
   global.window = global.window || {};
+  global.window.AWR_LAYOUT = require('../js/layout.js');
   global.document = global.document || { createElement: () => ({ getContext: () => ({}) }) };
   delete require.cache[require.resolve('../js/scene.js')];
   require('../js/scene.js');
-  const SC = global.window.AWR_SCENE, nT = 6;
-  assert.equal(SC.blocked(SC.START.x, SC.START.y, nT), false, '시작 위치는 걸을 수 있다');
-  assert.equal(SC.blocked(46, 80, nT), true, '앞 조리대 위는 막힘');
-  assert.equal(SC.blocked(SC.TABLES[0][0], SC.TABLES[0][1] + 3, nT), true, '탁자 위는 막힘');
-  assert.equal(SC.blocked(220, 104, nT), true, '계산대 카운터는 막힘');
-  assert.equal(SC.inZone({ x: SC.ZONES.kitchen.x, y: SC.ZONES.kitchen.y }, 'kitchen'), true);
-  assert.equal(SC.inZone({ x: 226, y: 124 }, 'register'), true);
-  const reach = (from, test) => SC.path(from, test, nT) !== null;
-  assert.ok(reach(SC.START, (x, y) => Math.hypot(x - SC.ZONES.kitchen.x, y - SC.ZONES.kitchen.y) <= 8), '조리실까지 길이 있다');
-  assert.ok(reach(SC.START, (x, y) => x >= 214 && x <= 238 && y >= 118 && y <= 132), '계산대까지 길이 있다');
+  const SC = global.window.AWR_SCENE, LT = global.window.AWR_LAYOUT;
+  SC.setLayout(LT.ensure(null, 6).items);
+  assert.equal(SC.blocked(SC.START.x, SC.START.y), false, '시작 위치는 걸을 수 있다');
+  assert.equal(SC.blocked(100, 3), true, '벽은 막힘');
+  assert.equal(SC.blocked(20, 8 * 8 + 10), true, '테이블 위는 막힘');
+  const reach = (from, test) => SC.path(from, test) !== null;
+  assert.ok(reach(SC.START, SC.zoneTest('kitchen')), '조리대까지 길이 있다');
+  assert.ok(reach(SC.START, SC.zoneTest('register')), '계산대까지 길이 있다');
+  assert.equal(SC.SEATS.length, 12);
   SC.SEATS.forEach(([sx, sy], i) => assert.ok(reach(SC.START, (x, y) => Math.hypot(x - sx, y - sy) <= D.BAL.reach * 0.7), `좌석 ${i}에 닿는다`));
-  SC.SEATS.forEach(([sx, sy], i) => assert.ok(reach({ x: 46, y: 96 }, (x, y) => Math.hypot(x - sx, y - sy) <= D.BAL.reach * 0.7), `조리실에서 좌석 ${i}로 간다`));
-  // 계산 줄·대기 줄 좌표는 장면 안
-  for (let i = 0; i < 5; i++) { const q = SC.queuePos(i), p = SC.payPos(i); assert.ok(q.x > 0 && q.x < 256 && p.x > 0 && p.x < 256, `줄 ${i}`); }
+  for (let i = 0; i < 5; i++) { const q = SC.queuePos(i), p = SC.payPos(i); assert.ok(q.x > 0 && q.x < 256 && p.x > 0 && p.x < 256 && p.y < 144, `줄 ${i}`); }
+  // 배치를 바꾸면 구역·좌석이 따라온다
+  const kit = SC.items.find((i) => i.type === 'kitchen'), r = LT.move(SC.items, kit.id, 22, 16, 0);
+  assert.ok(r.ok, r.reason);
+  SC.setLayout(r.items);
+  assert.equal(SC.inZone({ x: 22 * 8 + 20, y: 16 * 8 - 6 }, 'kitchen'), true);
+  assert.equal(SC.inZone({ x: 20, y: 60 }, 'kitchen'), false);
 });
 
-test('v0.9.0 이동: 축별로 막혀 벽·탁자를 따라 미끄러지고 경계를 넘지 않는다', () => {
-  const SC = global.window.AWR_SCENE;
-  const me = { x: 112, y: 96 };
-  SC.step(me, 0, -8, 6);                       // 위쪽 탁자(y 82)로 올라가려 하면 탁자 앞에서 멈춤
-  assert.ok(me.y >= 90, `탁자를 통과하지 않는다 (y=${me.y})`);
-  const m2 = { x: 7, y: 100 };
-  SC.step(m2, -20, 0, 6);
+test('v0.10.0 이동: 축별로 막혀 벽·테이블을 따라 미끄러지고 경계를 넘지 않는다', () => {
+  const SC = global.window.AWR_SCENE, LT = global.window.AWR_LAYOUT;
+  SC.setLayout(LT.ensure(null, 6).items);
+  const me = { x: 20, y: 8 * 6 + 2 };                       // 첫 테이블(1,7) 바로 위쪽 통로
+  SC.step(me, 0, 20);
+  assert.ok(me.y < 8 * 7 + 8, `테이블을 통과하지 않는다 (y=${me.y})`);
+  const m2 = { x: 4, y: 100 };
+  SC.step(m2, -20, 0);
   assert.ok(m2.x >= SC.BOUNDS.x1, '왼쪽 경계');
 });

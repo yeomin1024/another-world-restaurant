@@ -1,4 +1,5 @@
-// VERSION: v0.9.0 — 2026-12-19 — 직접 서비스(아바타 방향키 이동·주문 받기→조리실 조리→서빙→계산대 계산·주문 시간 초과·계산 지각)·첫 레시피는 튜토리얼 연구로 등록·첫 뽑기 최하급 1종씩·예상 반응 5단계 %·UI 문구 정리
+// VERSION: v0.10.0 — 2026-12-19 — 식당 꾸미기(동물의 숲식 배치 편집: 테이블·조리대·계산대·입구·장식을 격자에서 집어 옮기기/돌리기/치우기)·장면을 위에서 내려다본 큰 테이블 스타일로 개편·가게 확장 시 새 테이블 자동 배치
+// v0.9.0 — 2026-12-19 — 직접 서비스(아바타 방향키 이동·주문 받기→조리실 조리→서빙→계산대 계산·주문 시간 초과·계산 지각)·첫 레시피는 튜토리얼 연구로 등록·첫 뽑기 최하급 1종씩·예상 반응 5단계 %·UI 문구 정리
 // v0.8.0 — 2026-12-19 — 한 번에 뽑기(슬롯 연출)·재료 호버 툴팁(구하는 곳)·정산 '오늘 얻은 것'·조리법(구매·강화·연구·조리 미니게임 전부 완수)·레시피 세트 구매·유행 일수 숨김과 개수 증가·논레시피 개성(대히트/실패작)·개량·스테이지 표기 (v0.7.0 — 2026-12-18 — 파밍 하루 1회 뽑기·상점 탭(식료품·희귀·판매) 분리, 다단계 가게 확장, 일일·주간 의뢰, 평판 레벨 보상, 연구 결과 등록/버리기·레시피 정리·단서 장소 힌트, 준비 화면 정리, 주문표 그릇 수 표시 수정 · 플레이 테스트 수정: 아침은 파밍 탭, 의뢰 접기, 영수증 정리, 가게 탭 확장 먼저, 희귀 상점 새로고침 삭제, 그릇 수 표시
 // v0.6.0 — 파밍(밭·목장·바다)·희귀 상점·재료 판매·평판 레벨·반응 5단계 확률·가격 범위·메뉴 시너지·손님 규모·상인·미식가 입맛·논레시피 UI (v0.5.1 — 강화 밸런스 반영 (v0.5.0 — 2026-12-18 — 유행 여러 개·기간제(재료 또는 맛), 재료 특성 칩·유행 강조, 숙련 강화 탭, 레시피 등급 배지, 등급 10단계
 // v0.4.0: 조리법·단계 삭제, 연구(구성 재료+맛내는 재료, 개수 제한 없음, '이상한 ○○' 변형 레시피), 손님이 흘리는 부분 단서,
@@ -14,7 +15,7 @@
   const D = window.AWR_DATA, C = window.AWR_CORE, S = window.AWR_SPR, SC = window.AWR_SCENE, MG = window.AWR_MG, AU = window.AWR_AUDIO;
   const { Log, ING, REC } = C;
   const B = D.BAL;
-  const VERSION = 'v0.9.0';
+  const VERSION = 'v0.10.0';
   const SAVE_KEY = 'awr.save.v6';   // v0.8.0: 조리법(g.techs)·논레시피 개성·단서 통계·재료 스테이지 구조가 바뀌어 이전 저장은 읽지 않는다
   const PREF_KEY = 'awr.prefs.v1';
   const $ = (s) => document.querySelector(s);
@@ -25,7 +26,7 @@
 
   let G = null;
   let TUT = null; // 튜토리얼 (boot에서 생성, js/tutorial.js)
-  const ui = { tab: 'market', shopView: 'grocery', recFilter: 'all', enhAll: false, sel: [], research: null, techSel: ['grill'], shopTech: false, pending: null, farmLast: {}, panelMode: null, ticketSig: '', bdQ: [], bdBusy: false, logOpen: false, tutDone: false, open: {} };
+  const ui = { tab: 'market', shopView: 'grocery', recFilter: 'all', enhAll: false, sel: [], research: null, techSel: ['grill'], shopTech: false, pending: null, farmLast: {}, panelMode: null, ticketSig: '', bdQ: [], bdBusy: false, logOpen: false, tutDone: false, open: {}, edit: { hold: null, ghost: null, hoverId: null } };
 
   // ───────────────────────── 공통 조각 ─────────────────────────
   const ic = (name, pal, size) => S.img(S.icon(name, pal), size || 16, 'ic');
@@ -143,6 +144,7 @@
     if (cl) Log.info('RESEARCH', '개업 선물 단서', { rid: cl.rid, revealed: cl.rev.join(',') || cl.place, feasible: cl.feasible, techs: cl.techCount });
     Log.info('INIT', '새 게임', { seed, gold: G.gold, rep: G.rep, repLv: G.repLv, version: VERSION, known: Object.keys(G.known).join(','), menu: G.menu.map((m) => `${m.rid}:${m.price}`).join('|'), gift: B.startGift.map(([id, n]) => `${id}x${n}`).join(',') });
     ui.sel = []; ui.research = null; ui.pending = null; ui.farmLast = {}; ui.tab = 'market'; ui.shopView = 'grocery'; ui.open = {};
+    syncLayout();
     C.initTrends(G);
     Log.info('TREND', '개업 유행', { trends: trendsText() });
     startWeek();
@@ -255,7 +257,7 @@
     return true;
   }
   const A = {};
-  A.tab = (d) => { ui.tab = d.id; closeModal(); render(); };
+  A.tab = (d) => { ui.edit.hold = null; ui.edit.ghost = null; ui.tab = d.id; closeModal(); render(); };
   // ── v0.8.0 파밍: 밭·목장·바다를 [한 번에 뽑기]로 한꺼번에 뽑는다 (슬롯머신 연출). 뽑힌 재료는 바로 창고로 ──
   const slotTimers = [];
   function clearSlot() { slotTimers.splice(0).forEach((t) => clearInterval(t)); }
@@ -646,6 +648,9 @@
     AU.sfx.big();
     toast(`[가게 확장] ${u.name} Lv ${r.lv}: ${C.upEffect(u.id, r.lv)}`, 'title');
     Log.info('SHOP', '가게 확장', { id: u.id, lv: `${r.inf.lv}→${r.lv}`, cost: r.inf.cost, effect: C.upEffect(u.id, r.lv), seats: seatCount(), menuSlots: menuSlots(), gold: G.gold });
+    const nt0 = G.layout ? G.layout.items.filter((i) => i.type === 'table').length : 0;
+    syncLayout();
+    if (G.layout.items.filter((i) => i.type === 'table').length > nt0) toast('[꾸미기] 새 테이블이 놓였어요. 마음에 안 들면 옮겨 보세요.', 'title');
     render();
   };
   A.buyTear = () => {
@@ -764,6 +769,7 @@
       if (sched[i + 3].at - sched[i].at < 0.06 && (!rush.length || sched[i].at - rush[rush.length - 1] > 0.15)) rush.push(Math.max(0, sched[i].at - 0.025));
     }
     G.menu.forEach((m) => { const st = dstat(m.rid); st.price = m.price; st.fair = C.fairPrice(G, m.rid); st.extras = C.extraCount(G, m.rid); });
+    syncLayout(); ui.edit.hold = null; ui.edit.ghost = null;
     G.svc = { t: 0, dur: B.serviceSeconds, sched, next: 0, rush, customers: [], tickets: [], seq: 1, cooking: null, combo: 0, fever: 0, apron: { rid: null, n: 0 }, staff: null, closing: false, timeUp: false, me: { x: SC.START.x, y: SC.START.y, walking: false, carry: [], goal: null, path: null, pathT: 0, moved: 0 } };
     G.ds.visitors = sched.length;
     G.phase = 'service';
@@ -1004,7 +1010,7 @@
     const t = s.tickets.find((x) => x.id === tid);
     if (!t || t.staff || t.ready || t.cooking) return;
     if (s.me.carry.length >= B.carryMax) { toast('접시를 이미 들고 있어요. 먼저 서빙하세요.', 'warn'); return; }
-    if (!SC.inZone(s.me, 'kitchen') && !DBG.auto) { toast('조리실에서 요리할 수 있어요.', 'warn'); return; }
+    if (!SC.inZone(s.me, 'kitchen') && !DBG.auto) { toast('조리대에서 요리할 수 있어요.', 'warn'); return; }
     const c = custOf(t.cid);
     const ids = C.dishIngs(G, t.rid);
     if (C.servingsPossible(G, ids, t.portions) < 1) { toast(`재료가 모자라 ${dishName(t.rid)}을(를) 만들 수 없어요.`, 'warn'); t.short = true; AU.sfx.miss(); ui.ticketSig = ''; return; }
@@ -1195,8 +1201,7 @@
   // 목표 칸 판정(길찾기용)과 도착 판정
   function goalTest(g) {
     if (g.kind === 'cust') { const c = custOf(g.id); return c ? (x, y) => Math.hypot(x - c.x, y - c.y) <= B.reach * 0.7 : null; }
-    if (g.kind === 'kitchen') { const z = SC.ZONES.kitchen; return (x, y) => Math.hypot(x - z.x, y - z.y) <= 8; }
-    if (g.kind === 'register') return (x, y) => x >= 214 && x <= 238 && y >= 118 && y <= 132;
+    if (g.kind === 'kitchen' || g.kind === 'register') return SC.zoneTest(g.kind);
     return (x, y) => Math.hypot(x - g.x, y - g.y) <= 6;
   }
   function goalReached(g) {
@@ -1528,11 +1533,11 @@
     return `<span class="sum"><span class="chip-i" title="예상 손님">손님 <b>${vc.n}</b>팀</span><span class="chip-i${low ? ' neg' : ''}" title="만들 수 있는 그릇 수 / 예상 그릇 수">그릇 <b>${serv}</b>/${bowls}</span>${low ? '<em class="neg">재료 부족</em>' : ''}${G.marketing !== 'none' ? `<span class="chip-i">${C.MKT[G.marketing].name}</span>` : ''}</span>`;
   }
   // v0.3.0: 탭은 필요해질 때 보인다. v0.7.0: 파밍(뽑기)·상점(식료품·희귀·판매)을 나누고 희귀 상점은 상점 안으로. 2일째부터 강화·가게·도감
-  const TABS = [['market', '파밍', 1], ['shop', '상점', 1], ['menu', '메뉴판', 1], ['research', '연구', 1], ['enhance', '강화', 2], ['store', '가게', 2], ['codex', '도감', 2]];
+  const TABS = [['market', '파밍', 1], ['shop', '상점', 1], ['menu', '메뉴판', 1], ['research', '연구', 1], ['enhance', '강화', 2], ['store', '가게', 2], ['layout', '꾸미기', 1], ['codex', '도감', 2]];
   function renderPrep() {
     const tabs = TABS.filter((t) => G.day >= t[2]);
     if (!tabs.some((t) => t[0] === ui.tab)) ui.tab = 'market';
-    const body = { market: tabMarket, shop: tabShop, menu: tabMenu, enhance: tabEnhance, research: tabResearch, store: tabStore, codex: tabCodex }[ui.tab]();
+    const body = { market: tabMarket, shop: tabShop, menu: tabMenu, enhance: tabEnhance, research: tabResearch, store: tabStore, layout: tabLayout, codex: tabCodex }[ui.tab]();
     return `<div class="prep-head">${noticesHTML()}</div>` +
       `<nav class="tabs scroll" role="tablist">${tabs.map(([id, n]) => `<button class="tab${ui.tab === id ? ' on' : ''}" type="button" role="tab" aria-selected="${ui.tab === id}" data-act="tab" data-id="${id}">${n}</button>`).join('')}</nav>` +
       `<div class="tab-body">${body}</div>` +
@@ -1916,7 +1921,7 @@
       `<div class="tickets" id="tickets"></div><div class="station" id="station">${stationIdle()}</div></div>`;
   }
   function stationIdle() {
-    return '<div class="station-idle"><b>조리실</b><small>요리는 조리실에서</small></div>';
+    return '<div class="station-idle"><b>조리대</b><small>요리는 조리대에서</small></div>';
   }
   function updateService() {
     const s = G.svc;
@@ -2116,6 +2121,7 @@
   }
   // 핫리로드·불러오기 직후: 진행 중이던 조리(미니게임)는 되살릴 수 없으므로 주문표를 되돌린다
   function resume() {
+    syncLayout();
     ui.panelMode = null; ui.ticketSig = '';
     if (G.svc) {
       if (G.svc.cooking) { const t = G.svc.tickets.find((x) => x.id === G.svc.cooking.tid); if (t) t.cooking = false; G.svc.cooking = null; }
@@ -2163,7 +2169,10 @@
     // 접히는 칸(details)의 열림 상태 기억 → 다시 그려도 유지
     document.addEventListener('toggle', (e) => { const el = e.target; if (el.tagName === 'DETAILS' && el.dataset.openKey) ui.open[el.dataset.openKey] = el.open; }, true);
     // v0.9.0 장면을 누르면 그곳까지 걸어간다. 손님이면 곁까지 가서 자동으로 할 일을 한다 (먹튀는 누르면 바로 잡는다)
+    $('#scene').addEventListener('pointermove', editMove);
+    $('#scene').addEventListener('contextmenu', (e) => { if (editing() && ui.edit.hold) { e.preventDefault(); A.layoutCancel(); } });
     $('#scene').addEventListener('click', (e) => {
+      if (editing()) { editClick(e); return; }
       if (!G || G.phase !== 'service' || !G.svc || G.svc.cooking) return;
       AU.init();
       const p = SC.pickAt(e.clientX, e.clientY, G.svc.customers);
@@ -2178,6 +2187,7 @@
     const DIRKEY = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
     const inField = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
     document.addEventListener('keydown', (e) => {
+      if (editing() && !inField() && $('#modal').hidden) { if (e.key === 'r' || e.key === 'R') { A.layoutRotate(); return; } if (e.key === 'Escape' && ui.edit.hold) { A.layoutCancel(); return; } }
       if (e.key === 'Escape') { if (!$('#modal').hidden && G) closeModal(); else if (ui.logOpen) A.toggleLog(); return; }
       if (e.key === '`') { A.toggleLog(); return; }
       if (!G || G.phase !== 'service' || !G.svc || MG.active || inField() || !$('#modal').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -2196,14 +2206,107 @@
     document.addEventListener('keyup', (e) => { if (DIRKEY[e.key]) KEYS[DIRKEY[e.key]] = 0; if (e.key === ' ') e.preventDefault(); });
   }
 
+
+  // ───────────────────────── v0.10.0 꾸미기: 동물의 숲처럼 가구를 집어서 격자에 놓는다 ─────────────────────────
+  // 규칙(layout.js): 입구 통로(5줄)와 벽에는 못 놓고, 입구에서 모든 의자·조리대·계산대까지 걸어갈 길이 있어야 한다. 장식은 꾸미기용(능력치 없음).
+  const LT = window.AWR_LAYOUT;
+  function syncLayout() { G.layout = LT.ensure(G.layout, nTables()); SC.setLayout(G.layout.items); }
+  const editing = () => !!G && G.phase === 'prep' && ui.tab === 'layout';
+  const holdType = () => { const h = ui.edit.hold; return h ? (h.id ? G.layout.items.find((i) => i.id === h.id).type : h.type) : null; };
+  // 커서 타일을 가구 한가운데로 보고 놓일 자리와 가능 여부(고스트)를 계산한다
+  function setGhost(tx, ty) {
+    const h = ui.edit.hold;
+    if (!h) { ui.edit.ghost = null; return; }
+    const type = holdType(), probe = { type, rot: h.rot }, [w, hh] = LT.size(probe);
+    const x = Math.max(0, Math.min(LT.COLS - w, tx - (w >> 1))), y = type === 'door' ? 4 : Math.max(LT.FIRST_ROW, Math.min(LT.ROWS - hh, ty - (hh >> 1)));
+    const r = h.id ? LT.move(G.layout.items, h.id, x, y, h.rot) : LT.add(G.layout.items, type, x, y, h.rot);
+    ui.edit.ghost = { type, x, y, rot: h.rot, ok: r.ok, reason: r.reason || '', items: r.items };
+  }
+  function editPoint(e) { const t = SC.tileAt(e.clientX, e.clientY); return t; }
+  function editMove(e) {
+    if (!editing()) return;
+    const t = editPoint(e);
+    if (ui.edit.hold) setGhost(t.tx, t.ty); else { const it = SC.itemAt(e.clientX, e.clientY); ui.edit.hoverId = it ? it.id : null; }
+  }
+  function editClick(e) {
+    AU.init();
+    const t = editPoint(e), E = ui.edit;
+    if (!E.hold) {
+      const it = SC.itemAt(e.clientX, e.clientY);
+      if (!it) return;
+      E.hold = { id: it.id, rot: it.rot || 0 }; E.hoverId = null;
+      E.ghost = { type: it.type, x: it.x, y: it.y, rot: it.rot || 0, ok: true, reason: '' };
+      Log.info('LAYOUT', '가구 집음', { id: it.id, type: it.type, at: `${it.x},${it.y}`, rot: it.rot || 0 });
+      render();
+      return;
+    }
+    const g = E.ghost;
+    if (e.pointerType === 'touch' && g && !(t.tx >= g.x && t.ty >= g.y && t.tx < g.x + LT.size({ type: g.type, rot: g.rot })[0] && t.ty < g.y + LT.size({ type: g.type, rot: g.rot })[1])) { setGhost(t.tx, t.ty); return; }   // 터치: 먼저 고스트를 옮기고, 고스트를 다시 누르면 놓는다
+    setGhost(t.tx, t.ty);
+    if (!E.ghost || !E.ghost.ok) { if (E.ghost) toast(`[꾸미기] 여기엔 놓을 수 없어요: ${E.ghost.reason}`, 'warn'); AU.sfx.miss(); return; }
+    const fresh = !E.hold.id, cost = E.hold.cost || 0;
+    if (fresh) { if (G.gold < cost) { toast('돈이 부족해요.', 'warn'); return; } G.gold -= cost; G.ds.shop = (G.ds.shop || 0) + cost; }
+    G.layout = { items: E.ghost.items }; SC.setLayout(G.layout.items);
+    Log.info('LAYOUT', fresh ? '장식 구입·배치' : '가구 이동', { type: E.ghost.type, at: `${E.ghost.x},${E.ghost.y}`, rot: E.ghost.rot, cost, gold: G.gold, tables: G.layout.items.filter((i) => i.type === 'table').length });
+    AU.sfx.coin && AU.sfx.coin();
+    E.hold = null; E.ghost = null;
+    save();
+    render();
+  }
+  A.layoutBuy = (d) => {
+    const tp = LT.TYPES[d.type];
+    if (!tp || !tp.cost) return;
+    if (G.gold < tp.cost) { toast('돈이 부족해요.', 'warn'); return; }
+    const spot = LT.findSpot(G.layout.items, d.type, 0);
+    if (!spot) { toast('놓을 빈자리가 없어요.', 'warn'); return; }
+    ui.edit.hold = { type: d.type, rot: 0, cost: tp.cost };
+    ui.edit.ghost = { type: d.type, x: spot.x, y: spot.y, rot: 0, ok: true, reason: '' };
+    render();
+  };
+  A.layoutRotate = () => {
+    const E = ui.edit;
+    if (!E.hold || !LT.TYPES[holdType()].rotatable) return;
+    E.hold.rot = E.hold.rot ? 0 : 1;
+    const g = E.ghost, old = LT.size({ type: g.type, rot: g.rot ? 0 : 1 });
+    setGhost(g.x + (old[0] >> 1), g.y + (old[1] >> 1));
+    render();
+  };
+  A.layoutRemove = () => {
+    const E = ui.edit, h = E.hold;
+    if (!h) return;
+    if (!h.id) { E.hold = null; E.ghost = null; render(); return; }
+    const it = G.layout.items.find((i) => i.id === h.id), next = LT.remove(G.layout.items, h.id);
+    if (!next) return;
+    const back = Math.floor(LT.TYPES[it.type].cost / 2);
+    G.layout = { items: next }; SC.setLayout(next); G.gold += back;
+    Log.info('LAYOUT', '장식 치움', { type: it.type, refund: back, gold: G.gold });
+    E.hold = null; E.ghost = null; save(); render();
+  };
+  A.layoutCancel = () => { ui.edit.hold = null; ui.edit.ghost = null; render(); };
+  A.layoutReset = () => {
+    G.layout = LT.ensure({ items: G.layout.items.filter((i) => LT.TYPES[i.type].cost) }, nTables());
+    SC.setLayout(G.layout.items); ui.edit.hold = null; ui.edit.ghost = null;
+    Log.info('LAYOUT', '기본 배치로 되돌림', { tables: nTables() }); save(); render();
+  };
+  function tabLayout() {
+    const E = ui.edit, h = E.hold, type = h && holdType(), tp = type && LT.TYPES[type];
+    const bar = h
+      ? `<div class="edit-bar"><b>${tp.name}</b>${tp.rotatable ? '<button class="btn sm" type="button" data-act="layoutRotate">돌리기 (R)</button>' : ''}` +
+        `${h.id && tp.cost ? `<button class="btn sm" type="button" data-act="layoutRemove">치우기 +${fmt(Math.floor(tp.cost / 2))}G</button>` : ''}<button class="btn sm ghost" type="button" data-act="layoutCancel">취소 (Esc)</button></div>`
+      : '<p class="edit-tip">가구를 눌러 집고, 놓을 곳을 누르세요.</p>';
+    const shop = LT.DECOR.map((k) => { const t = LT.TYPES[k]; return `<button class="btn sm deco" type="button" data-act="layoutBuy" data-type="${k}" ${G.gold < t.cost ? 'disabled' : ''}><b>${t.name}</b><small>${t.w}×${t.h} · ${fmt(t.cost)}G</small></button>`; }).join('');
+    return `${bar}<div class="deco-grid">${shop}</div><button class="btn sm ghost" type="button" data-act="layoutReset">기본 배치로</button>`;
+  }
+
   // ───────────────────────── 루프·시작 ─────────────────────────
   function view() {
+    if (G && G.layout && SC.itemsRef !== G.layout.items) SC.setLayout(G.layout.items);
     if (!G) return { hour: 9, customers: [], tickets: {}, seats: 4, open: false };
     const s = G.svc;
     const hour = G.phase === 'service' && s ? B.openHour + Math.min(1, s.t / s.dur) * (B.closeHour - B.openHour) : (G.phase === 'night' || G.phase === 'over') ? 22 : 8.5;
     const tickets = {};
     if (s) s.tickets.forEach((t) => { tickets[t.id] = t; });
-    return { hour, customers: s ? s.customers : [], tickets, cooking: !!(s && s.cooking), techId: MG.active && MG.active.techId, staff: !!C.staffSpec(G), staffBusy: !!(s && s.staff), seats: seatCount(), open: G.phase === 'service', fever: !!(s && s.fever > 0), ...meView(s) };
+    return { hour, customers: s ? s.customers : [], tickets, cooking: !!(s && s.cooking), techId: MG.active && MG.active.techId, staff: !!C.staffSpec(G), staffBusy: !!(s && s.staff), seats: seatCount(), open: G.phase === 'service', fever: !!(s && s.fever > 0), edit: editing() ? { heldId: ui.edit.hold && ui.edit.hold.id, hoverId: ui.edit.hoverId, ghost: ui.edit.ghost } : null, ...meView(s) };
   }
   // v0.9.0 장면에 넘길 아바타 정보: 위치·들고 있는 접시·지금 할 수 있는 일(말풍선)·해야 할 구역 표시
   function meView(s) {
@@ -2227,6 +2330,7 @@
     try {
       if (G && G.phase === 'service' && G.svc && !TUT.paused()) tick(dt);
       SC.render(view());
+      SC.cv.classList.toggle('editing', editing());
       uiT += dt;
       if (uiT > 0.2 && G) { uiT = 0; updateHUD(); if (G.phase === 'service') updateService(); TUT.sync(); }
     } catch (err) {

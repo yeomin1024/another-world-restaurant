@@ -62,7 +62,7 @@
       text: () => '손님 머리 위에 [!]가 뜨면 곁으로 가서 [Space]로 주문을 받아요. 오래 두면 화내며 나가요!' },
     { id: 'cook', phase: 'service', target: () => q('#stage .frame'),
       until: (G) => !!(G.svc && (G.svc.cooking || G.svc.me.carry.length)) || G.ds.served > 0,
-      text: () => '주문을 받았어요! 왼쪽 [조리실]로 가서 [Space]를 눌러 요리를 시작해요.' },
+      text: () => '주문을 받았어요! [조리대]로 가서 [Space]를 눌러 요리를 시작해요.' },
     { id: 'minigame', phase: 'service', target: () => q('#station'),
       until: (G) => !!(G.svc && G.svc.me.carry.length) || G.ds.served > 0,
       text: () => '조리법마다 미니게임이 나와요. 안내대로 [Space]·클릭을 눌러요. 금색 칸이 PERFECT!' },

@@ -761,3 +761,12 @@ p.flair { padding: 6px 8px; border: 2px solid; margin: 6px 0; }
 .chip-i.neg { border-color: #d65a4a; background: #ffe8e0; }
 .lockline { margin: 4px 0; padding: 4px 8px; background: #efe3c8; border: 2px dashed #b89a68; font-size: 13px; color: #6a5a40; }
 .sysfeed { max-height: 220px; overflow: auto; }
+
+/* v0.10.0 꾸미기 */
+.edit-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; padding: 6px 8px; background: #fff2a0; border: 2px solid var(--wood); }
+.edit-bar b { margin-right: auto; }
+.edit-tip { margin: 0 0 8px; color: var(--ink2, #6a4426); }
+.deco-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.btn.deco { display: grid; gap: 2px; text-align: center; }
+.btn.deco small { opacity: 0.8; }
+body[data-phase="prep"] #scene.editing { cursor: grab; }
