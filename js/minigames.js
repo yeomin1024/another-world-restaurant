@@ -1,5 +1,6 @@
-// VERSION: v0.1.0 — 2026-12-18 — 웹 테스트 버전 첫 빌드: 조리 미니게임 4종 (박자·타이밍·온도 유지·룬 입력)
-// MG.run(el, techId, opts) → Promise<'P' | 'G' | 'M' | 'ABORT'>
+// VERSION: v0.4.0 — 2026-12-18 — 조리법 삭제에 맞춰 D.TECH → D.COOK (미니게임 id: heat·cut·oil·magic)
+// v0.1.0: 웹 테스트 버전 첫 빌드: 조리 미니게임 4종 (박자·타이밍·온도 유지·룬 입력)
+// MG.run(el, cookId, opts) → Promise<'P' | 'G' | 'M' | 'ABORT'>
 // 미니게임 배치(금색 칸 위치, 룬 순서)는 실력 요소라 Math.random을 쓴다. 게임 경제 난수(g.rng)와는 분리.
 (function () {
   'use strict';
@@ -9,9 +10,9 @@
 
   MG.abort = () => { if (MG.active) MG.active.abort(); };
 
-  MG.run = (el, techId, opts) => new Promise((resolve) => {
+  MG.run = (el, cookId, opts) => new Promise((resolve) => {
     const D = window.AWR_DATA, AU = window.AWR_AUDIO;
-    const tech = D.TECH[techId];
+    const tech = D.COOK[cookId];
     const zone = opts.zone || 1;
     let done = false, judged = false, raf = 0;
     const cleanups = [];
@@ -24,7 +25,7 @@
       MG.active = null;
       resolve(gr);
     };
-    MG.active = { abort: () => finish('ABORT'), techId };
+    MG.active = { abort: () => finish('ABORT'), techId: cookId };
 
     const head = `<div class="mg-head"><span class="mg-step">${opts.index + 1}/${opts.total}</span><b>${tech.name}</b><span class="mg-dish">${opts.title}</span></div>`;
     const judge = (gr) => {
