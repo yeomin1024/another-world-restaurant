@@ -1,4 +1,5 @@
-// VERSION: v0.7.0 — 2026-12-18 — 파밍 하루 1회 뽑기(BAL.farm)·식료품 상점, 다단계 가게 확장(UPGRADES max/cost/rep), 평판 레벨 보상(REP_LEVELS), 일일·주간 의뢰(QUESTS), 손님 수·상환 재조정 · 플레이 테스트 밸런스: 구매 50% 지점 1.25(buyMid)·평판 문턱·상점 등급 해금 분산·팔로워 상한·의뢰 스케일·상환 800/2000/5000/15000/40000
+// VERSION: v0.9.0 — 2026-12-19 — 직접 서비스 상수(orderSeconds·payWait·payLateFav·carryMax·avatarSpeed·reach), 장사 240초·인내 40초 [난이도]
+// v0.8.0 — 2026-12-19 — 파밍 한 번에 뽑기(슬롯 연출)·재료 스테이지 해금·뽑기 Lv 등급 상한, 조리법(TECH) 부활과 레시피별 조리법, 유행 1개 시작, 단서 가능 재료 우선·스테이지 최소 보장, 논레시피 개성(FLAIR)·아이템 (v0.7.0 — 파밍 하루 1회 뽑기(BAL.farm)·식료품 상점, 다단계 가게 확장(UPGRADES max/cost/rep), 평판 레벨 보상(REP_LEVELS), 일일·주간 의뢰(QUESTS), 손님 수·상환 재조정 · 플레이 테스트 밸런스: 구매 50% 지점 1.25(buyMid)·평판 문턱·상점 등급 해금 분산·팔로워 상한·의뢰 스케일·상환 800/2000/5000/15000/40000
 // v0.6.0 — 2026-12-18 — 파밍 장소(밭·목장·바다)·등급 10~1·평판 레벨·손님 규모/호감도 확률·메뉴 시너지·음식 유형·논레시피·희귀 상점 데이터 (v0.5.1 — 강화 밸런스: 골드 공식 BAL.enhanceGold 상수화·완화, 성공 확률 후반 상향 (v0.5.0: 등급 10단계(재료·레시피), 재료 61종·레시피 70여 개, 유행 여러 개(재료 또는 맛 한 가지)·기간제, 숙련 강화 상수
 // v0.4.0: 조리법·단계 삭제, 재료를 '구성 재료/맛내는 재료'로 나눔, 레시피 재구성(개수 제한 없음), 유행=재료+맛, 돌발 손님 데이터
 // v0.3.0: 레시피를 1·2·3단계(재료 1·2·3개 + 조리법 같은 수)로 재구성, 단계 해금·장보기 여유분 추가
@@ -167,16 +168,33 @@
       pal: { a: '#9ae870', b: '#4a9a3a', c: '#e0ffc0', d: '#f2c94c', e: '#6a4a2a' }, desc: '세계수가 천 년에 한 번 맺는 열매.' },
   ];
 
-  // v0.4.0 조리법 삭제. 레시피에는 조리법이 없고, 조리할 때 미니게임이 재료 수만큼(최대 3판) 나온다.
-  //   rhythm: 다가오는 박자에 맞춰 누르기 / timing: 움직이는 바늘을 구역에서 멈추기
-  //   hold: 누르고 있으면 온도가 오르고 떼면 내려감 / sequence: 룬 순서대로 입력
-  const COOK = {
-    heat: { name: '불 조절', game: 'timing', speed: 1.2, perfect: 0.07, good: 0.22, verb: '불을 맞춰요' },
-    cut: { name: '손질', game: 'rhythm', notes: 4, speed: 1.0, verb: '손질해요' },
-    oil: { name: '온도 맞추기', game: 'hold', verb: '온도를 맞춰요' },
-    magic: { name: '마력 주입', game: 'sequence', len: 4, time: 3.2, verb: '마력을 불어넣어요' },
+  // v0.8.0 조리법(TECH) 부활. 레시피 = 재료 + 조리법(1개 이상). 조리법마다 미니게임이 정해져 있어 같은 레시피는 늘 같은 게임을 한다.
+  //   조리법이 여러 개면 미니게임을 모두 끝내야 요리가 나온다. lv(1~max)가 오르면 미니게임이 어려워지고(판정·속도·개수), 그 조리법을 쓰는 요리의 평균가가 오른다.
+  //   game: rhythm 박자 / timing 바늘 멈추기(stops번) / hold 온도 유지 / sequence 룬 입력 / mash 연타
+  //   base = 레벨 1 기준 값, perLv = 레벨이 1 오를 때마다 바뀌는 양. start = 처음부터 가진 조리법, price/rep = 상점 구입가·필요 평판 레벨
+  const TECH = {
+    chop: { name: '썰기', game: 'rhythm', verb: '썰어요', start: true, base: { notes: 4, speed: 1.0 }, perLv: { notes: 0.5, speed: 0.06 }, zoneLv: 0.06, desc: '다가오는 조각이 선에 닿을 때 누르는 박자 게임' },
+    grill: { name: '굽기', game: 'timing', verb: '구워요', start: true, base: { speed: 1.3, perfect: 0.07, good: 0.22, stops: 1 }, perLv: { speed: 0.07 }, zoneLv: 0.07, desc: '움직이는 바늘을 금색 칸에서 멈추는 타이밍 게임' },
+    boil: { name: '끓이기', game: 'timing', verb: '끓여요', start: true, base: { speed: 0.85, perfect: 0.09, good: 0.26, stops: 2 }, perLv: { speed: 0.05 }, zoneLv: 0.07, desc: '바늘을 두 번 연달아 멈추는 느긋한 타이밍 게임' },
+    fry: { name: '튀기기', game: 'hold', verb: '튀겨요', price: 300, rep: 1, base: { band: 0.2, need: 1.3, limit: 5 }, perLv: { need: 0.08, limit: -0.15 }, zoneLv: 0.07, desc: '꾹 눌러 기름 온도를 금색 칸에 붙잡아 두는 게임' },
+    knead: { name: '반죽', game: 'mash', verb: '반죽해요', price: 300, rep: 1, base: { taps: 14, time: 4.2 }, perLv: { taps: 3, time: -0.15 }, zoneLv: 0.05, desc: '제한 시간 안에 버튼을 빠르게 연타하는 게임' },
+    infuse: { name: '마력 주입', game: 'sequence', verb: '마력을 불어넣어요', price: 900, rep: 3, base: { len: 4, time: 3.2 }, perLv: { len: 0.5, time: -0.2 }, zoneLv: 0.05, desc: '화살표 룬을 순서대로 입력하는 게임' },
   };
-  const COOK_ORDER = ['heat', 'cut', 'oil', 'magic'];
+  const TECH_ORDER = ['grill', 'chop', 'boil', 'fry', 'knead', 'infuse'];
+  // 조리법 강화: lv → lv+1 비용(골드)과 필요한 평판 레벨. 최고 레벨 TECH_MAX
+  const TECH_MAX = 5;
+  const TECH_UP = { cost: [150, 400, 900, 2000], rep: [1, 2, 4, 6] };
+  // 레벨별 실제 미니게임 값 (순수 계산). zone = 레벨이 오를수록 좁아지는 판정 배율(최소 0.6)
+  function techParams(id, lv) {
+    const t = TECH[id], l = Math.max(1, lv || 1) - 1, p = Object.assign({}, t.base);
+    Object.entries(t.perLv).forEach(([k, v]) => { p[k] = p[k] + v * l; });
+    if (p.notes != null) p.notes = Math.round(p.notes);
+    if (p.len != null) p.len = Math.round(p.len);
+    if (p.taps != null) p.taps = Math.round(p.taps);
+    p.zone = Math.max(0.6, 1 - t.zoneLv * l);
+    p.game = t.game; p.name = t.name;
+    return p;
+  }
 
   // 조리 등급
   const GRADES = {
@@ -400,6 +418,10 @@
     { id: 'jarSalty', name: '마나 소금 병', cost: 130, desc: '모든 요리에 짠맛 +1', taste: ['salty', 1] },
     { id: 'jarSour', name: '요정 식초 병', cost: 130, desc: '모든 요리에 신맛 +1', taste: ['sour', 1] },
     { id: 'jarUmami', name: '도깨비 육수 병', cost: 160, desc: '모든 요리에 감칠맛 +2', taste: ['umami', 2] },
+    // v0.8.0 논레시피 아이템: 즉흥 요리의 개성(대히트·무난·실패작)을 조절한다
+    { id: 'improvhat', name: '즉흥 요리사의 모자', cost: 150, desc: '논레시피: 대히트 확률 +20%p, 실패작 확률 -15%p (만들 때·[개량]할 때)' },
+    { id: 'nrbook', name: '비밀 요리 노트', cost: 140, desc: '논레시피 평균가 ×1.3 (공식 레시피처럼 비싸게 팔린다)' },
+    { id: 'tastering', name: '시식가의 반지', cost: 120, desc: '논레시피가 실패작이 되면 한 번 더 굴린다. 논레시피 손님 반응 점수 +0.3' },
     // v0.6.0 손님 증가 아이템
     { id: 'bell', name: '입소문 종', cost: 140, desc: '손님 ×1.2 (인내심 -10%)' },
     { id: 'banner', name: '신장개업 깃발', cost: 120, desc: '매일 손님 +3명' },
@@ -424,9 +446,9 @@
     { id: 'stove', name: '정령 화덕', max: 5, cost: [300, 900, 2200, 5000, 10000], rep: [1, 2, 4, 6, 8], desc: '조리 판정 범위 +8%씩' },
     { id: 'fridge', name: '마법 냉장고', max: 3, cost: [350, 1200, 4000], rep: [1, 4, 7], desc: '재료가 천천히 상한다 (하루 1 → 0.66 → 0.5 → 0.33)' },
     { id: 'staff', name: '고블린 알바', max: 4, cost: [200, 800, 2400, 6000], rep: [2, 4, 6, 8], desc: '알바가 주문을 대신 만든다. 레벨이 오를수록 더 많은 요리를 더 빨리, 가끔 PERFECT로' },
-    { id: 'farm', name: '밭 개간', max: 4, cost: [250, 800, 2400, 6000], rep: [1, 3, 5, 7], desc: '밭 뽑기 재료 묶음 +1, 수량 +15%, 대박 확률 상승 (3단계부터 하루 2번)' },
-    { id: 'ranch', name: '목장 확장', max: 4, cost: [250, 800, 2400, 6000], rep: [1, 3, 5, 7], desc: '목장 뽑기 재료 묶음 +1, 수량 +15%, 대박 확률 상승 (3단계부터 하루 2번)' },
-    { id: 'sea', name: '어선 정비', max: 4, cost: [250, 800, 2400, 6000], rep: [1, 3, 5, 7], desc: '바다 뽑기 재료 묶음 +1, 수량 +15%, 대박 확률 상승 (3단계부터 하루 2번)' },
+    { id: 'farm', name: '밭 개간', max: 4, cost: [250, 800, 2400, 6000], rep: [1, 3, 5, 7], desc: '밭 뽑기: 재료 묶음 +1, 수량 +20%, 더 높은 등급(최대 4등급까지)이 더 잘 나옴, 대박 확률 ↑ (3단계부터 하루 2번)' },
+    { id: 'ranch', name: '목장 확장', max: 4, cost: [250, 800, 2400, 6000], rep: [1, 3, 5, 7], desc: '목장 뽑기: 재료 묶음 +1, 수량 +20%, 더 높은 등급(최대 4등급까지)이 더 잘 나옴, 대박 확률 ↑ (3단계부터 하루 2번)' },
+    { id: 'sea', name: '어선 정비', max: 4, cost: [250, 800, 2400, 6000], rep: [1, 3, 5, 7], desc: '바다 뽑기: 재료 묶음 +1, 수량 +20%, 더 높은 등급(최대 4등급까지)이 더 잘 나옴, 대박 확률 ↑ (3단계부터 하루 2번)' },
   ];
   // 알바 레벨별 능력: 숙련 minMastery 이상 요리를, sec초 걸려 GOOD(확률 perfect로 PERFECT)로 만든다. wage = 하루 일급
   const STAFF = [null,
@@ -543,11 +565,16 @@
     baseVisitors: 8,
     // 설계 문서는 첫날 ×2.5였지만, 150초 장사에서는 손님이 너무 몰려 ×2.0으로 낮춤
     openingBuff: [1.5, 1.35, 1.2, 1.1],   // v0.7.0: 기본 손님이 늘어 2.0/1.7/1.4/1.2 → 1.5/1.35/1.2/1.1 (5일째 손님 절벽 완화)
-    serviceSeconds: 150,      // 11:00 ~ 21:00 를 150초로 압축
+    serviceSeconds: 240,      // 11:00 ~ 21:00 를 240초로 압축 (v0.9.0: 150 → 240. 이제 걸어 다니며 주문·조리·서빙·계산을 직접 해서 한 손님에 드는 시간이 길어졌다) [난이도]
     openHour: 11, closeHour: 21,
-    basePatience: 30,         // 초
+    basePatience: 40,         // 초 (v0.9.0: 30 → 40. 서빙까지 걸어 다니는 시간 반영) [난이도]
     queuePatience: 22,
     eatSeconds: 3.2,
+    // v0.9.0 직접 서비스: 아바타가 걸어 다니며 주문 받기(손님 곁) → 조리(조리실) → 서빙(손님 곁) → 계산(계산대)을 한다.
+    //   orderSeconds = 손님이 자리에 앉아 '주문 받아 주세요' 하고 기다리는 최대 시간(손님 인내 배율 적용). 넘기면 화나서 나가고 호감도가 깎인다(leaveAngry)
+    //   payFrac = 다 먹은 손님이 계산대에서 기다리는 시간(초). 넘기면 팁 없이 기본값만 내고 가며 호감도 소폭 하락
+    //   carryMax = 한 번에 들 수 있는 접시 수, avatarSpeed = 걷는 속도(px/초, 장면은 256×144), reach = 손님·구역에 닿는 거리(px)
+    orderSeconds: 22, payWait: 14, payLateFav: -0.5, carryMax: 2, avatarSpeed: 84, reach: 24,
     feverSeconds: 15, feverNeed: 5, feverMult: 2,   // v0.1.1: 20초 → 15초. 게이지는 PERFECT +1 / GOOD 유지 / MISS 초기화 (main.js onGrade)
     basicMargin: 1.3,         // 기본 제안가 = 원가 × 1.3
     relicSlots: 5,   // v0.7.0: seats·menuSlots·marketSpecialSlots·reroll*·staffWage·staffCookSeconds 삭제 (좌석·메뉴·알바는 UPGRADES/STAFF 단계로, 희귀 상점 새로고침 없음)
@@ -558,9 +585,10 @@
     // v0.3.0
     buyMid: 1.25,                 // v0.7.0 구매 확률 50% 지점 = 지불 의향 × 1.25 (이전 1.1, 위험 아님·밸런스)
     stockBuffer: 1.1,             // 장보기 계획: 예상 손님 × 1.1 을 메뉴 수로 나눈 만큼 요리별로 준비
-    startGift: [['potato', 10]],  // 개업 선물 (시작 메뉴 '구운 땅굴감자' 재료)
+    startGift: [['potato', 10]],  // 개업 선물 (튜토리얼에서 연구·등록하는 첫 레시피 '구운 땅굴감자'의 재료)
     // v0.5.0
-    trendCount: 3, trendDur: [1, 6], trendCombo: 0.15,   // 동시 유행 수, 기간(일), 유행이 겹칠 때 추가 배율
+    // v0.8.0 유행은 1개로 시작해 스테이지(=주차)가 지날수록 trendStep 스테이지마다 1개씩 늘고 trendMax에서 멈춘다. 남은 일수는 화면에 보여 주지 않는다
+    trendCount: 1, trendStep: 2, trendMax: 4, trendDur: [1, 6], trendCombo: 0.15,   // 시작 유행 수, 늘어나는 간격(스테이지), 최대 수, 기간(일), 유행이 겹칠 때 추가 배율
     masteryMax: 10,                                        // 숙련도 강화 최대 레벨
     // v0.5.1 강화 밸런스: 레벨 n → n+1 성공 확률. 후반(Lv6~)을 상향해 기대 시도 횟수를 4.3회→3.4회(Lv9→10)로 줄임
     enhanceChance: [0.9, 0.85, 0.8, 0.7, 0.6, 0.5, 0.42, 0.35, 0.28, 0.2],
@@ -570,16 +598,22 @@
     masteryPrice: 0.03, masteryZone: 0.04,                 // 숙련 1레벨당 적정가 +3%, 조리 판정 범위 +4%
     // v0.4.0
     idleGap: 5,                   // 손님이 없을 때 다음 손님까지 최대 이만큼(장사 시간 초)만 쉰다. 더 길면 건너뛴다
-    clueChance: 0.2,              // 손님이 주문하러 올 때 단서를 흘릴 확률
+    clueChance: 0.08,             // 손님이 주문하러 올 때 단서를 흘릴 확률 (v0.8.0: 0.2 → 0.08. 가능한 재료 위주로 나오고 스테이지 최소 개수(clue.minPerStage)가 바닥을 받쳐 준다)
+    // v0.8.0 단서: feasible = 재료·조리법을 지금 구할 수 있는 레시피에서 단서가 나올 확률(나머지는 아직 못 구하는 레시피 = 미리 보는 목표).
+    //   minPerStage = 스테이지(7일)마다 최소로 들려주는 단서 수(스테이지 번호별, 그 뒤는 마지막 값). 모자라면 그날 손님이 더 자주 흘리고, 밤에 소문으로 채운다
+    clue: { feasible: 0.8, minPerStage: [8, 9, 10, 11, 12], behindBoost: 2 },
     variantFairPenalty: 0.1,      // 레시피에 없는 재료 1개당 적정가 -10% (최소 variantFairMin)
     variantFairMin: 0.45,
     variantSatPenalty: 0.5,       // 레시피에 없는 재료 1개당 만족도 -0.5
     surpriseChance: [0.04, 0.08, 0.12, 0.16, 0.2],   // 주차별 평범한 손님이 돌발 손님일 확률 (난이도)
     thiefRunSeconds: 3.5,         // 먹튀가 도망쳐 문에 닿기까지 잡을 수 있는 시간
-    // v0.7.0 파밍 = 장소마다 하루 1회 무료 뽑기 (v0.6.0의 '진열 다시 뽑기'는 삭제). 뽑힌 재료는 바로 창고로 간다.
-    //   items = 뽑기 1회에 나오는 재료 묶음 수(장소 Lv0), 장소의 종류(채소·고기·해산물…)마다 최소 1묶음은 반드시 나온다
-    //   weight/qty = 10~6등급(id 0~4) 가중치·묶음 수량, jackpot = 묶음마다 그 장소의 5~1등급 재료가 나올 확률(대박)
-    farm: { items: { farm: 5, ranch: 4, sea: 4 }, itemsPerLv: 1, weight: [10, 6, 4, 2.5, 1.5], qty: [[4, 8], [3, 6], [2, 4], [2, 3], [1, 2]], qtyPerLv: 0.15, jackpot: 0.03, jackpotPerLv: 0.015, twiceLv: 3, menuBoost: 4 },
+    // v0.8.0 파밍 = 밭·목장·바다를 [한 번에 뽑기]로 동시에 뽑는다(슬롯 연출). 뽑힌 재료는 바로 창고로 간다.
+    //   items = 뽑기 1회에 나오는 재료 묶음 수(장소 Lv0). v0.7.0은 5/4/4묶음에 종류 보장이라 첫날부터 너무 많이 쏟아졌다 → 3/2/2묶음, 수량도 줄임.
+    //   weight/qty = 등급 id 0~6의 가중치·묶음 수량. 뽑을 수 있는 최고 등급 = maxRarBase + maxRarPerLv × 뽑기 Lv (Lv0 = 8등급까지 → Lv4 = 4등급까지)
+    //   hiBoost = 뽑기 Lv마다 높은 등급(id 3~)의 가중치가 ×(1+hiBoost×Lv)^(등급-2) 로 커진다 → 높은 등급은 뽑기 업그레이드로 많이·잘 나온다
+    //   jackpot = 묶음마다 '상한보다 높은 등급' 재료가 덤으로 붙을 확률(대박). 처음엔 0.6%, Lv마다 +1.2%p
+    farm: { items: { farm: 3, ranch: 2, sea: 2 }, itemsPerLv: 1, weight: [10, 6, 4, 2.5, 1.5, 0.9, 0.5], qty: [[2, 5], [2, 4], [1, 3], [1, 2], [1, 2], [1, 1], [1, 1]], qtyPerLv: 0.2,
+      maxRarBase: 2, maxRarPerLv: 1, hiBoost: 0.25, jackpot: 0.006, jackpotPerLv: 0.012, twiceLv: 3, menuBoost: 3 },
     // v0.7.0 식료품 상점: 평판 레벨이 연 등급(REP_LEVELS.shopRar)까지의 10~6등급 재료를 수량 제한 없이 판다 (★3 기준가)
     shopQ: 3,
     // 희귀 상점(5~1등급, 평판 Lv4부터 = REP_LEVELS의 rare): 유행 수요에 따라 시세가 달라진다
@@ -600,7 +634,11 @@
     // v0.6.0 손님 규모와 상인
     merchantChance: 0.05,                            // 평범한 손님이 떠돌이 상인일 확률
     merchantLoot: 0.5,                               // 상인이 전리품을 줄 확률(규모가 크면 상승)
-    nonRecipeMult: 2.0, nonRecipeSat: 0.5,           // 논레시피 평균가 = 재료 시세 합 × 2.0 (공식 레시피는 ×2.6~3), 반응 점수 -0.5
+    nonRecipeMult: 2.0, nonRecipeSat: 0.5,           // 논레시피 평균가 = 재료 시세 합 × 2.0 (공식 레시피는 ×2.6~3). nonRecipeSat은 v0.7.0까지의 고정 감점(v0.8.0은 FLAIR 개성으로 대체, 테스트 호환용)
+    // v0.8.0 논레시피 개성: 만들 때 대히트/무난/실패작이 정해진다. 재료 맛이 어울릴수록(맛 가짓수·좋은 궁합) 대히트가 늘고, 아이템·[개량]으로 조절한다
+    nr: { hit: 0.2, flop: 0.3, tasteStep: 0.05, goodPair: 0.08, badPair: 0.1, techStep: 0.03, harmMin: -0.15, harmMax: 0.2, probMin: 0.05, probMax: 0.6, likeEach: 0.3, likeMax: 0.6, refineStep: 0.04, refineGold: 0.5 },
+    // v0.8.0 조리법: 레벨 1 오를 때마다 그 조리법을 쓰는 요리 평균가 +tech.priceLv (여러 조리법이면 평균). 처음 가진 조리법은 TECH.start
+    tech: { priceLv: 0.06 },
     // v0.6.0 유행 기간: 짧게 끝날 수도 길게 갈 수도 있다
     trendDurW: [[1, 22], [2, 24], [3, 20], [4, 14], [5, 12], [6, 8]],   // [일수, 가중치]
     trendFade: 0.08,                                 // 유행이 예정보다 일찍 식을 확률(하루마다)
@@ -646,6 +684,40 @@
     const cost = ings.reduce((a, x) => a + INGREDIENTS.find((i) => i.id === x).price, 0);
     RECIPES.push({ id, name, ings, avg: Math.max(10, Math.round(cost * 2.8)), spr: 'cup', pal: P[pal], hidden: true, type: 'drink' });
   });
+  // v0.8.0 레시피별 조리법. 처음 가진 조리법(굽기·썰기·끓이기)으로 만드는 레시피가 많고, 튀기기·반죽·마력 주입은 상점에서 사야 한다.
+  const RECIPE_TECHS = {
+    bakedpotato: 'grill', boarsteak: 'grill', carrotsoup: 'boil', oniontempura: 'fry', flatbread: 'knead', slimejelly: 'boil', chickenfry: 'fry',
+    salmonsteak: 'grill', mushgrill: 'grill', applecompote: 'boil', minoroast: 'grill', clamsoup: 'boil', fairyberry: 'infuse', krakengrill: 'grill',
+    sweetpotato: 'boil', herbbread: 'knead,grill', mustardboar: 'grill', firestir: 'chop,fry', spicychicken: 'grill', herbchicken: 'chop,grill',
+    salmonsalt: 'chop,grill', salmonsour: 'chop', sugarapple: 'boil', honeychicken: 'grill,infuse', krakenfire: 'chop,grill', stew: 'chop,boil',
+    carrotonion: 'chop,fry', skewer: 'chop,grill', pudding: 'boil,infuse', applepie: 'knead,grill', mushsoup: 'chop,boil', clamonion: 'chop,boil',
+    berrycream: 'chop,infuse', minosteak: 'grill,infuse', royalstew: 'chop,boil,infuse', surfturf: 'chop,grill,fry', seafood: 'chop,boil,infuse',
+    berrytart: 'knead,grill,infuse', krakenskewer: 'chop,grill,fry', yggbread: 'knead,grill,infuse', dragonomelet: 'chop,fry,infuse',
+    cornsoup: 'boil', ricebowl: 'boil', friedegg: 'fry', cabbageroll: 'chop,boil', eggrice: 'chop,fry', pumpkinsoup: 'boil', shrimpfry: 'fry',
+    cheesepotato: 'grill', soyboar: 'boil', garlicchicken: 'grill', lambroast: 'grill', eelgrill: 'grill', peachtart: 'knead,grill', butterbread: 'knead,grill',
+    gingerlamb: 'grill', crabsoup: 'chop,boil', venisonsteak: 'grill', grapejelly: 'boil', wineboar: 'chop,boil', wyvernwing: 'grill', mangopudding: 'boil',
+    saffronrice: 'chop,boil', unicornsteak: 'grill,infuse', caviartoast: 'chop,grill', phoenixwings: 'fry,infuse', starsalad: 'chop', griffinroast: 'grill,infuse',
+    ambrosiacake: 'knead,grill,infuse', leviathansashimi: 'chop', dragonheartsteak: 'grill,infuse', creationfeast: 'chop,grill,infuse',
+    herbtea: 'boil', milkdrink: 'boil', applejuice: 'chop', carrotjuice: 'chop', peachade: 'chop', gingertea: 'boil', grapejuice: 'chop', strawsoda: 'infuse',
+    redwine: 'infuse', mulledwine: 'boil', mangojuice: 'chop', honeytea: 'boil', saffrontea: 'boil', starnectar: 'infuse', ambrosianectar: 'infuse',
+    stardewtea: 'boil', worldnectar: 'infuse',
+  };
+  RECIPES.forEach((r) => { r.techs = (RECIPE_TECHS[r.id] || 'grill').split(','); });
+
+  // v0.8.0 재료 스테이지: 파밍 장소마다 처음에는 몇 종류만 뽑기·상점에 나오고, 스테이지(=주차)가 지날 때마다 정해진 개수가 추가된다.
+  //   순서는 낮은 등급·쓰임새 많은 재료부터. 5등급 이상(id 5~)은 스테이지가 아니라 뽑기 Lv·희귀 상점·대박으로만 나온다.
+  const STAGE_ORDER = {
+    farm: ['potato', 'carrot', 'onion', 'flour', 'herb', 'sugar', 'corn', 'cabbage', 'apple', 'mushroom', 'rice', 'mustard', 'vinegar', 'pumpkin', 'garlic', 'soy', 'pepper', 'peach', 'ginger', 'strawberry', 'grape', 'wine', 'truffle', 'mango', 'saffron'],
+    ranch: ['boar', 'egg', 'slime', 'cockatrice', 'milk', 'goatcheese', 'lamb', 'butter', 'venison', 'minotaur', 'wyvern'],
+    sea: ['salt', 'shrimp', 'salmon', 'eel', 'clam', 'crab'],
+  };
+  // 스테이지 s에 열려 있는 재료 수 = start + per × (s-1)
+  const UNLOCK = { farm: { start: 4, per: 2 }, ranch: { start: 2, per: 1 }, sea: { start: 2, per: 1 } };
+  INGREDIENTS.forEach((i) => {
+    const order = STAGE_ORDER[i.place] || [], at = order.indexOf(i.id), u = UNLOCK[i.place];
+    i.stage = at < 0 ? 1 : at < u.start ? 1 : 1 + Math.ceil((at + 1 - u.start) / u.per);   // 5등급 이상은 스테이지 제한 없음(1)
+  });
+
   // 사이드(곁들임): 수프·빵·간단한 것·디저트. 나머지는 메인
   const SIDES = ['carrotsoup', 'oniontempura', 'flatbread', 'slimejelly', 'applecompote', 'herbbread', 'sugarapple', 'carrotonion', 'pudding', 'applepie', 'mushsoup',
     'cornsoup', 'ricebowl', 'friedegg', 'pumpkinsoup', 'butterbread', 'caviartoast', 'starsalad', 'grapejelly', 'mangopudding', 'berrycream', 'berrytart', 'fairyberry', 'peachtart', 'ambrosiacake', 'sweetpotato', 'cheesepotato', 'cabbageroll'];
@@ -653,6 +725,13 @@
   const DISH_TYPES = { main: '메인', side: '사이드', drink: '마실것' };
   // 논레시피(어느 레시피도 아닌 조합)의 그림
   const NR_DISH = { spr: 'plate', pal: P.potato };
+
+  // v0.8.0 논레시피 개성: 논레시피를 처음 만들 때(또는 [개량]할 때) 굴려서 정해진다. score = 손님 반응 점수 보정, price = 평균가 배율
+  const FLAIR = {
+    hit: { name: '대히트', score: 1.0, price: 1.25, desc: '재료 궁합이 기막힌 즉흥 요리! 반응 점수 +1.0, 평균가 ×1.25' },
+    fine: { name: '무난', score: 0.2, price: 1.0, desc: '평범하게 맛있는 즉흥 요리. 반응 점수 +0.2' },
+    flop: { name: '실패작', score: -0.8, price: 0.85, desc: '뭔가 어긋난 맛. 반응 점수 -0.8, 평균가 ×0.85 — [개량]하거나 취향 저격 재료를 바꿔 보세요' },
+  };
 
   // 4) 메뉴 시너지: 조건을 모두 채우면 그 요리를 주문한 손님의 호감도가 더 오른다 (fav = 판매 1건당 추가 호감도, 반응 점수도 +)
   //   types = 메뉴에 이 유형이 모두 있어야 함 / recipes = 이 요리가 모두 메뉴에 있어야 함. 적용 대상은 시너지에 속한 요리(types면 그 유형 전부)
@@ -694,9 +773,9 @@
 
   return {
     RARITY, PLACES, CATS, ELEMENTS, TASTES, QUALITY_PRICE, QUALITY_SAT, QUALITY_WEIGHTS,
-    INGREDIENTS, COOK, COOK_ORDER, GRADES, RECIPES, RECIPE_GRADES, GOOD_PAIRS, BAD_PAIRS, COMBOS,
+    INGREDIENTS, TECH, TECH_ORDER, TECH_MAX, TECH_UP, techParams, GRADES, RECIPES, RECIPE_GRADES, GOOD_PAIRS, BAD_PAIRS, COMBOS,
     SPECIES, SPECIALS, SURPRISES, BOSSES, RELICS, MARKETING, UPGRADES, STAFF, REP_LEVELS, QUESTS, EVENTS, TRENDS, TREND_PHASES,
     TITLES, LOAN_SCHEDULE, WEEKDAYS, BAL,
-    DISH_TYPES, NR_DISH, SYNERGIES, PARTIES, REACTIONS, GOURMET_WANTS,
+    DISH_TYPES, NR_DISH, SYNERGIES, PARTIES, REACTIONS, GOURMET_WANTS, FLAIR,
   };
 });
