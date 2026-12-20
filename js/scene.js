@@ -1,3 +1,4 @@
+// VERSION: v0.12.0 — 2026-12-20 — 정비(밤) 장면에 식당 안 상인·희귀 상인(SC.MERCH, drawMerchant, SC.merchantAt)을 그린다. 정비는 밤 조명, 장사는 낮
 // VERSION: v0.11.0 — 2026-12-19 — 보물상자(뽑기, 클릭 SC.chestAt, 뽑을 게 있으면 반짝임)·귀빈석 테이블 색·특수 효과 장식 이름 표시·테이블 종류 일반화
 // v0.10.0 — 2026-12-19 — 격자 배치 장면: 가구(테이블·조리대·계산대·입구·장식)를 layout.js 목록대로 그리고, 충돌·좌석·구역을 배치에서 계산. 편집 오버레이(격자·고스트·가구 집기). 위에서 내려다본 큰 테이블 + 양옆 의자 스타일
 // v0.9.0 — 2026-12-19 — 아바타(방향키 이동)·구역(조리실/계산대/입구) 재배치·충돌·말풍선(주문/서빙/계산)·클릭 선택(SC.pickAt)
@@ -86,14 +87,14 @@
     }
     return [SKY[SKY.length - 1][1], SKY[SKY.length - 1][2]];
   }
-  const STARS = Array.from({ length: 26 }, (_, i) => [100 + ((i * 37) % 96), 10 + ((i * 53) % 18)]);
+  const STARS = Array.from({ length: 34 }, (_, i) => [20 + ((i * 37) % 176), 10 + ((i * 53) % 18)]);   // v0.12.0 첫 창(x 20~52)에도 하늘이 보이게 범위를 넓힘
 
   function drawSky(c, hour, now) {
     const [top, bot] = skyAt(hour);
     c.save();
     c.beginPath(); WINDOWS.forEach(([x, y, w, h]) => c.rect(x, y, w, h)); c.clip();
     const gr = c.createLinearGradient(0, 10, 0, 36); gr.addColorStop(0, top); gr.addColorStop(1, bot);
-    c.fillStyle = gr; c.fillRect(96, 6, 104, 34);
+    c.fillStyle = gr; c.fillRect(16, 6, 184, 34);
     const night = hour >= 19.8;
     if (night) {
       STARS.forEach(([x, y], i) => { if ((Math.floor(now / 400) + i) % 5) rect(c, x, y, 1, 1, '#fff8d8'); });
@@ -101,15 +102,15 @@
       rect(c, 186, 20, 3, 3, '#e8a8c8');
     } else {
       const t = Math.max(0, Math.min(1, (hour - 8) / 11));
-      const sx = 104 + t * 88, sy = 30 - Math.sin(t * Math.PI) * 18;
+      const sx = 28 + t * 164, sy = 30 - Math.sin(t * Math.PI) * 18;
       rect(c, sx - 2, sy - 3, 5, 7, '#fff4c0'); rect(c, sx - 3, sy - 2, 7, 5, '#fff4c0');
     }
     // 먼 산과 숲 (두 겹)
     const far = night ? '#2a2a50' : mix('#7aa0b8', top.startsWith('rgb') ? '#7aa0b8' : top, 0.3);
     c.fillStyle = far;
-    for (let x = 96; x < 200; x += 2) c.fillRect(x, 28 + Math.round(Math.sin(x / 9) * 3), 2, 12);
+    for (let x = 16; x < 200; x += 2) c.fillRect(x, 28 + Math.round(Math.sin(x / 9) * 3), 2, 12);
     c.fillStyle = night ? '#1a2a30' : '#5a8a4a';
-    for (let x = 96; x < 200; x += 3) c.fillRect(x, 32 + ((x * 7) % 5), 3, 8);
+    for (let x = 16; x < 200; x += 3) c.fillRect(x, 32 + ((x * 7) % 5), 3, 8);
     c.restore();
     WINDOWS.forEach(([x, y, w, h]) => { rect(c, x + w / 2 - 1, y, 2, h, '#c98d4b'); rect(c, x, y + h / 2 - 1, w, 2, '#c98d4b'); });
   }
@@ -312,6 +313,27 @@
   SC.boundsOf = (it) => { const r = L.rectPx(it); return it.type === 'door' ? { x1: r.x1 - 1, y1: 6, x2: r.x2 + 1, y2: 48 } : r; };
   const LABEL = { door: '입구', kitchen: '조리대', register: '계산대', chest: '보물상자', tableVip: '귀빈석' };
 
+  // v0.12.0 식당 안 상인: 정비 때만 입구 쪽 통로에 서 있다. 눌러서 상점을 연다. 희귀 상인은 확률로 방문
+  SC.MERCH = { shop: { cx: 100, name: '상인' }, rare: { cx: 176, name: '희귀 상인' } };
+  SC.merchantRect = (k) => { const cx = SC.MERCH[k].cx; return { x1: cx - 16, y1: 22, x2: cx + 16, y2: 49 }; };
+  function drawMerchant(c, k, now) {
+    const S = window.AWR_SPR, cx = SC.MERCH[k].cx, rare = k === 'rare', bob = Math.floor(now / 500) % 2;
+    const spr = S.person({ type: 'human', skin: '#e0a878', hair: rare ? '#d8d0e8' : '#4a2a1a', cloth: rare ? '#6a3a9a' : '#2f6a4a', apron: true });
+    rect(c, cx - 8, 46, 16, 2, 'rgba(58,36,22,0.3)');
+    c.drawImage(spr, Math.round(cx - spr.width / 2), 45 - spr.height - bob);
+    // 가판대: 줄무늬 차양 + 나무 카운터 + 물건
+    for (let i = 0; i < 7; i++) rect(c, cx - 14 + i * 4, 26, 4, 4, i % 2 ? '#fbf7ee' : (rare ? '#9446cc' : '#d84a3a'));
+    rect(c, cx - 14, 30, 28, 1, 'rgba(40,22,12,0.4)'); rect(c, cx - 14, 26, 1, 21, '#5c3a1e'); rect(c, cx + 13, 26, 1, 21, '#5c3a1e');
+    rect(c, cx - 13, 40, 26, 7, '#8a5a2a'); rect(c, cx - 13, 40, 26, 1, '#c08a4a'); rect(c, cx - 13, 46, 26, 1, '#5a3a1a');
+    ['#e8823a', '#6cc24a', '#f2c94c', '#d84a3a'].forEach((col, i) => rect(c, cx - 11 + i * 6, 37, 4, 3, rare ? ['#d070e0', '#70c0f0', '#f2c94c', '#e04a8a'][i] : col));
+    if (rare) for (let n = 0; n < 3; n++) { const t = (now / 500 + n * 0.33) % 1; rect(c, cx - 10 + n * 10, 24 - Math.floor(t * 8), 1, 1, '#fff2a0'); }
+    plate(c, SC.MERCH[k].name, cx, 13, rare ? '#e8c8ff' : '#fff2c8');
+  }
+  SC.merchantAt = (clientX, clientY) => {
+    const { x, y } = SC.toLocal(clientX, clientY);
+    return ['shop', 'rare'].find((k) => { if (!SC.MERCH[k].on) return false; const r = SC.merchantRect(k); return x >= r.x1 && x <= r.x2 && y >= r.y1 - 12 && y <= r.y2; }) || null;
+  };
+
   // view: { hour, customers, tickets(map), cooking, techId, staff, seats, open, fever, me, carry, ..., edit }
   SC.render = (view) => {
     const c = SC.ctx;
@@ -322,6 +344,9 @@
     c.drawImage(SC.back, 0, 0);
     const lit = view.hour >= 17.5 || view.hour < 7, ed = view.edit, held = ed && ed.heldId;
     drawLantern(c, 72, 4, lit); drawLantern(c, 242, 4, lit);
+    SC.MERCH.shop.on = !!view.merchant; SC.MERCH.rare.on = !!view.rareMerchant;
+    if (view.merchant && !view.edit) drawMerchant(c, 'shop', now);
+    if (view.rareMerchant && !view.edit) drawMerchant(c, 'rare', now);
     const items = SC.items.filter((i) => i.id !== held), S = window.AWR_SPR;
     items.filter((i) => i.type === 'door').forEach((i) => drawDoor(c, i, view.open));
     items.filter((i) => i.type === 'rug').forEach((i) => drawDecor(c, i, lit));

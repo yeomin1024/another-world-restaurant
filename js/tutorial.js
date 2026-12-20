@@ -1,3 +1,4 @@
+// VERSION: v0.12.0 — 2026-12-20 — 정비(밤)→장사(낮) 흐름, 시작 골드 0이라 재료 구매 단계 삭제(결산 뒤 상인 안내로 대체), WASD·Space 안내
 // VERSION: v0.9.0 — 2026-12-19 — 첫 레시피를 연구→메뉴 등록으로 직접 만들고, 걷기·주문 받기·조리·서빙·계산 단계로 개편, 설명 문구 축약
 // v0.7.0 — 2026-12-18 — 장보기 단계를 '파밍 뽑기(하루 1회 무료) → 상점에서 필요한 만큼 사기' 두 단계로 나눔, 끝 인사에 의뢰·평판 레벨 안내
 // v0.6.0 — 2026-12-18 — 연구 안내에 논레시피·단서 50% 미만 반영 (v0.4.0 — 연구 안내를 '구성 재료+맛내는 재료·단서' 방식으로 수정
@@ -21,12 +22,12 @@
   const me = (G) => (G.svc && G.svc.me) || null;
   const STEPS = [
     { id: 'intro', phase: 'prep', next: true,
-      text: () => '어서 와요, 주인님! 저는 수호묘 치즈예요. 하루는 아침 준비 → 장사 → 밤 정산이에요. 먼저 첫 레시피부터 만들어 봐요!' },
+      text: () => '어서 와요, 주인님! 저는 수호묘 치즈예요. 하루는 정비(밤) → 장사(낮) → 결산이에요. 가진 돈은 0G라서 보물상자와 첫 레시피부터 시작해요!' },
     { id: 'hud', phase: 'prep', next: true, target: () => q('#hud .hud-stats'),
       text: (api) => `금화·평판·빚이에요. 7일째 밤까지 ${api.loanText()}를 모아야 해요!` },
     { id: 'farm', phase: 'prep', target: () => q('.chest-btn'),
-      until: (G, mark, api) => api.farmDraws() >= 3,
-      text: () => '식당 안 [보물상자]를 눌러요! 밭·목장·바다 재료가 하나씩 나와요. 처음엔 가장 흔한 재료만 나와요.' },
+      until: (G, mark, api) => api.farmDraws() >= 1,
+      text: () => '식당 안 [보물상자]를 눌러요! 식량창고에서 재료가 나와요. 처음엔 가장 흔한 재료(F등급)만 종류별로 나와요.' },
     { id: 'rTab', phase: 'prep', target: () => q('[data-act=tab][data-id=research]'),
       until: (G, mark, api) => api.tab() === 'research' || known(G) > 0,
       text: () => '아래 [연구] 버튼을 눌러요. 재료와 조리법을 섞어 레시피를 찾는 곳이에요.' },
@@ -47,15 +48,11 @@
     { id: 'menu', phase: 'prep', next: true, target: () => { const r = q('.tab-body [data-act=menuPrice]'); return r && r.closest('.card'); },
       enter: (api) => api.setTab('menu'),
       text: () => '메뉴판이에요. 가격은 평균가 근처가 무난해요. 막대는 손님 반응 확률이에요.' },
-    { id: 'buy', phase: 'prep', target: () => q('.need-box'),
-      enter: (api, mark, G) => { api.setTab('shop'); api.shopView && api.shopView('grocery'); mark.spent = G.ds.spent; },
-      until: (G, mark, api) => G.ds.spent > (mark.spent || 0) || api.needBuy() === 0,
-      text: () => '재료가 모자라면 [상점]의 [재료]에서 [필요한 만큼 사기]를 눌러요.' },
     { id: 'start', phase: 'prep', target: () => q('[data-act=startService]'),
       until: (G) => G.phase === 'service',
-      text: () => '준비 끝! [장사 시작]을 눌러요.' },
+      text: () => '정비 끝! [장사 시작]을 누르면 낮 장사가 시작돼요.' },
     { id: 'svcIntro', phase: 'service', next: true, pause: true, target: () => q('#stage .frame'),
-      text: () => '이제 내가 직접 뛰어요! 방향키로 걷고, 근처에서 [Space]로 일해요. 화면을 눌러도 거기까지 걸어가요.' },
+      text: () => '이제 내가 직접 뛰어요! [W A S D]로 걷고, 근처에서 [Space]로 일해요. 화면을 눌러도 거기까지 걸어가요.' },
     { id: 'order', phase: 'service', target: () => q('#stage .frame'),
       until: (G) => !!(G.svc && (G.svc.tickets.length || G.ds.served)),
       text: () => '손님 머리 위에 [!]가 뜨면 곁으로 가서 [Space]로 주문을 받아요. 오래 두면 화내며 나가요!' },
@@ -78,9 +75,10 @@
       text: () => '하루 결산이에요. [오늘 얻은 것]과 [메뉴별 손님 반응]을 보고 내일을 준비해요.' },
     { id: 'sleep', phase: 'night', target: () => q('[data-act=sleep]'),
       until: (G) => G.phase === 'prep' && G.day >= 2,
-      text: () => '[잠자리에 들기]를 누르면 저장되고 아침이 와요.' },
+      text: () => '[정비하러 가기]를 누르면 저장되고 다음 날 밤 정비가 시작돼요.' },
     { id: 'end', phase: 'prep', next: true,
-      text: () => '튜토리얼 끝! 매일 아침 [보물상자] 뽑기를 잊지 마세요. 단서는 손님이 흘려 줘요.' },
+      target: () => q('.merch-btn.shop'),
+      text: () => '튜토리얼 끝! 정비 때 [보물상자] 파밍을 잊지 마세요. 돈이 생기면 식당 안 [상인]을 눌러 재료·조리법을 살 수 있어요. 단서는 손님이 흘려 줘요.' },
   ];
 
   function create(api) {

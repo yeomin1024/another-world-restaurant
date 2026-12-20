@@ -588,9 +588,14 @@ input[type=number] { width: 92px; }
 
 /* ── v0.6.0: 파밍 장소 · 음식 유형 · 반응 확률 · 시너지 · 평판 레벨 ── */
 .place { display: inline-block; padding: 0 6px; border: 2px solid; border-radius: 6px; font-size: .78em; font-weight: 700; }
-.place.pl-farm, .tr.place.pl-farm { background: #dff0c4; border-color: #7aa84a; color: #3a5a1a; }
-.place.pl-ranch, .tr.place.pl-ranch { background: #f8e0c0; border-color: #c08a4a; color: #6a4018; }
-.place.pl-sea, .tr.place.pl-sea { background: #cfe8f8; border-color: #5a9ac8; color: #1a4a72; }
+.place.ct-veg, .tr.place.ct-veg { background: #dff0c4; border-color: #7aa84a; color: #3a5a1a; }
+.place.ct-fruit, .tr.place.ct-fruit { background: #fbdde4; border-color: #d0607a; color: #7a2038; }
+.place.ct-meat, .tr.place.ct-meat { background: #f8e0c0; border-color: #c08a4a; color: #6a4018; }
+.place.ct-sea, .tr.place.ct-sea { background: #cfe8f8; border-color: #5a9ac8; color: #1a4a72; }
+.place.ct-grain, .tr.place.ct-grain { background: #f6ecc0; border-color: #c8a84a; color: #6a5418; }
+.place.ct-spice, .tr.place.ct-spice { background: #fbd8c8; border-color: #d0704a; color: #7a2e14; }
+.place.ct-dairy, .tr.place.ct-dairy { background: #f4f0e8; border-color: #b8a890; color: #5a4c3a; }
+.place.ct-special, .tr.place.ct-special { background: #ead8f8; border-color: #9a6ac8; color: #4a2a72; }
 .tr.place.hot { box-shadow: 0 0 0 2px #ffd23c; }
 .dtype { display: inline-block; padding: 0 6px; border-radius: 6px; font-size: .75em; font-weight: 700; border: 2px solid; }
 .dtype.dt-main { background: #f4d8c8; border-color: #b0603a; color: #6a2a10; }
@@ -620,9 +625,6 @@ input[type=number] { width: 92px; }
 .tabs { flex-wrap: wrap; row-gap: 0; }
 .farm-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); margin-top: 8px; }
 .card.farm { display: grid; gap: 8px; align-content: start; }
-.card.farm.pl-box-farm { background: #f0f8e0; border-color: #7aa84a; }
-.card.farm.pl-box-ranch { background: #fbf0e0; border-color: #c08a4a; }
-.card.farm.pl-box-sea { background: #e4f2fb; border-color: #5a9ac8; }
 .farm-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .farm-head .place { font-size: 15px; }
 .farm-head small { flex-basis: 100%; }
@@ -663,9 +665,14 @@ input[type=number] { width: 92px; }
 /* 메뉴판 레시피 버튼 · 연구 단서의 장소 표시 · 밤 다음 레벨 안내 */
 .rec-btns { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .card.recipe .rec-btns .btn { grid-column: auto; }
-.clue-q.pl-farm { border-color: #7aa84a; color: #3a5a1a; background: #f0f8e0; }
-.clue-q.pl-ranch { border-color: #c08a4a; color: #6a4018; background: #fbf0e0; }
-.clue-q.pl-sea { border-color: #5a9ac8; color: #1a4a72; background: #e4f2fb; }
+.clue-q.ct-veg { border-color: #7aa84a; color: #3a5a1a; background: #dff0c4; }
+.clue-q.ct-fruit { border-color: #d0607a; color: #7a2038; background: #fbdde4; }
+.clue-q.ct-meat { border-color: #c08a4a; color: #6a4018; background: #f8e0c0; }
+.clue-q.ct-sea { border-color: #5a9ac8; color: #1a4a72; background: #cfe8f8; }
+.clue-q.ct-grain { border-color: #c8a84a; color: #6a5418; background: #f6ecc0; }
+.clue-q.ct-spice { border-color: #d0704a; color: #7a2e14; background: #fbd8c8; }
+.clue-q.ct-dairy { border-color: #b8a890; color: #5a4c3a; background: #f4f0e8; }
+.clue-q.ct-special { border-color: #9a6ac8; color: #4a2a72; background: #ead8f8; }
 .next-lv { margin: 8px 0 0; padding: 6px 8px; background: #fff6d0; border: 2px dashed #d8a020; font-size: 14px; }
 @media (max-width: 600px) {
   .quests li { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -883,3 +890,9 @@ body[data-phase=service] .sysfeed { top: auto; bottom: 8px; }
 .tech-card > p.muted { display: none; }
 .tc-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 body[data-phase=service] .evbar { left: 8px; right: auto; justify-content: flex-start; }
+
+/* v0.12.0 식당 안 상인: 장면 위에 겹치는 투명 버튼(보물상자와 같은 방식) */
+.merch-btn { position: absolute; background: none; border: 0; padding: 0; cursor: pointer; border-radius: 4px; }
+.merch-btn:hover, .merch-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; background: rgba(255, 242, 160, .18); }
+.merch-btn.shop::after { content: '🛒'; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); font-size: 16px; }
+.merch-btn.rare::after { content: '💎'; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); font-size: 16px; }
